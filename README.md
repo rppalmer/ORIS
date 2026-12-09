@@ -248,7 +248,7 @@ re-clone and is the same data whatever directory ORIS was started in:
   for `/recall`.
 - `~/.oris/artifacts/threat/` contains full Threat Intel evidence reports, named
   `<timestamp>-<id>-<subject>-<conversation>.json`. Deleting a conversation in
-  the terminal interface deletes the reports it produced. Otherwise they are
+  the terminal interface or on the web site deletes the reports it produced. Otherwise they are
   deleted after `ORIS_THREAT_REPORT_RETENTION_DAYS` (default 30); copy one
   elsewhere to keep it. The sweep runs when a report is written.
 - `~/.oris/artifacts/exports/` contains activity exported from the terminal
@@ -398,7 +398,14 @@ Only run it on a network you trust.
 commands, and its answers are not added to the `/recall` archive. Each
 conversation has its own address, so refreshing keeps your place, and **New
 chat** starts another. Conversations are saved with the ones from `oris` and
-`oris-tui`, and appear in the terminal interface's session list.
+`oris-tui`, so all of them appear in the list beside the chat, newest first and
+named by their most recent request. Opening one from the list continues it here,
+as plain chat.
+
+The bin beside a conversation deletes it, after asking. Deleting removes the
+conversation, the answers it added to the `/recall` archive, and the evidence
+it collected. It cannot be undone. Phoenix traces are kept and expire on their
+own.
 
 Images in an answer appear as links and are not loaded. Answers can carry text
 from the open web, and a browser fetches an image as soon as it appears, so a

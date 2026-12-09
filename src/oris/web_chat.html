@@ -11,7 +11,71 @@
   html, body { height: 100%; }
   body { display: flex; flex-direction: column; height: 100dvh; }
 
+  .layout { flex: 1; display: flex; min-height: 0; }
+  .chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
   main { flex: 1; overflow-y: auto; }
+
+  /* The list of saved conversations, from every interface. */
+  aside {
+    width: 17rem;
+    flex-shrink: 0;
+    overflow-y: auto;
+    padding: 0.75rem;
+    border-right: 1px solid var(--line);
+  }
+  #new {
+    display: block;
+    margin-bottom: 0.75rem;
+    padding: 0.55rem;
+    border-radius: 0.9rem;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+  }
+  #conversations { list-style: none; margin: 0; padding: 0; }
+  #conversations li { display: flex; align-items: center; border-radius: 0.6rem; }
+  #conversations li:has([aria-current]) { background: var(--surface); }
+  #conversations a {
+    flex: 1;
+    min-width: 0;
+    padding: 0.35rem 0.6rem;
+    color: inherit;
+    text-decoration: none;
+  }
+  .title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.92rem; }
+  .when { color: var(--muted); font-size: 0.78rem; }
+  .forget {
+    display: flex;
+    padding: 0.5rem;
+    border-radius: 0.5rem;
+    background: none;
+    color: var(--muted);
+  }
+  .forget:hover { color: var(--error); }
+  #none { color: var(--muted); font-size: 0.9rem; padding: 0 0.6rem; }
+
+  /* On a phone the list sits above the conversation, kept short. */
+  @media (max-width: 48rem) {
+    .layout { flex-direction: column; }
+    aside { width: auto; max-height: 10rem; border-right: none; border-bottom: 1px solid var(--line); }
+  }
+
+  dialog {
+    max-width: 28rem;
+    padding: 1.5rem;
+    border: none;
+    border-radius: 1rem;
+    background: var(--page);
+    color: var(--text);
+  }
+  dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+  dialog h2 { margin: 0 0 0.75rem; font-size: 1.2rem; }
+  #named { padding: 0.4rem 0.75rem; border-radius: 0.6rem; background: var(--surface); }
+  .choices { display: flex; justify-content: flex-end; gap: 0.5rem; }
+  .choices .cancel { background: none; color: var(--text); border: 1px solid var(--line); }
+  .choices .delete { background: var(--error); color: var(--page); }
   #log {
     display: flex;
     flex-direction: column;
@@ -35,7 +99,7 @@
   @keyframes pulse { 50% { opacity: 0.45; } }
   @media (prefers-reduced-motion: reduce) { .thinking { animation: none; } }
 
-  form {
+  #compose {
     display: flex;
     align-items: flex-end;
     gap: 0.5rem;
@@ -62,26 +126,121 @@
 <header>
   <div class="brand">ORIS</div>
   <nav></nav>
-  <a class="new-chat" href="/" target="_self">New chat</a>
 </header>
 <script src="/web.js"></script>
-<main>
-  <div id="log" aria-live="polite">
-    <p id="empty" hidden>Ask anything.</p>
+<div class="layout">
+  <aside aria-label="Conversations">
+    <a id="new" href="/" target="_self">New chat</a>
+    <ul id="conversations"></ul>
+    <p id="none" hidden>No saved conversations yet.</p>
+  </aside>
+  <div class="chat">
+    <main>
+      <div id="log" aria-live="polite">
+        <p id="empty" hidden>Ask anything.</p>
+      </div>
+    </main>
+    <form id="compose">
+      <textarea rows="1" placeholder="Message ORIS" aria-label="Message ORIS" autofocus></textarea>
+      <button id="send">Send</button>
+    </form>
   </div>
-</main>
-<form>
-  <textarea rows="1" placeholder="Message ORIS" aria-label="Message ORIS" autofocus></textarea>
-  <button>Send</button>
-</form>
+</div>
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <h2 id="confirm-title">Delete this conversation?</h2>
+    <p id="named"></p>
+    <p>This deletes the conversation, the answers it added to <code>/recall</code>,
+    and the evidence it collected. It cannot be undone. Phoenix traces are kept,
+    and expire on their own.</p>
+    <div class="choices">
+      <button class="cancel" value="cancel">Cancel</button>
+      <button class="delete" value="delete">Delete</button>
+    </div>
+  </form>
+</dialog>
 <script>
-  const address = `/api/chat/${location.pathname.split("/").pop()}`;
+  const conversationId = location.pathname.split("/").pop();
+  const address = `/api/chat/${conversationId}`;
   const scroller = document.querySelector("main");
   const log = document.querySelector("#log");
   const empty = document.querySelector("#empty");
-  const form = document.querySelector("form");
+  const form = document.querySelector("#compose");
   const box = document.querySelector("textarea");
-  const send = document.querySelector("button");
+  const send = document.querySelector("#send");
+  const list = document.querySelector("#conversations");
+  const none = document.querySelector("#none");
+  const confirm = document.querySelector("#confirm");
+  let pending = null;
+
+  // Today shows the time, yesterday says so, anything older shows the date.
+  function when(iso) {
+    if (!iso) return "";
+    const moment = new Date(iso);
+    const today = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
+    if (moment.toDateString() === today.toDateString()) {
+      return moment.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    }
+    if (moment.toDateString() === yesterday.toDateString()) return "Yesterday";
+    const date = { day: "numeric", month: "short" };
+    if (moment.getFullYear() !== today.getFullYear()) date.year = "numeric";
+    return moment.toLocaleDateString([], date);
+  }
+
+  // Titles are typed text, so they go in as text.
+  function entry(saved) {
+    const row = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = `/chat/${saved.id}`;
+    link.target = "_self";
+    if (saved.id === conversationId) link.setAttribute("aria-current", "page");
+    const title = document.createElement("div");
+    title.className = "title";
+    title.textContent = saved.title;
+    const time = document.createElement("div");
+    time.className = "when";
+    time.textContent = when(saved.last_active);
+    link.append(title, time);
+
+    const forget = document.createElement("button");
+    forget.type = "button";
+    forget.className = "forget";
+    forget.setAttribute("aria-label", `Delete conversation: ${saved.title}`);
+    forget.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>';
+    forget.addEventListener("click", () => {
+      pending = saved;
+      document.querySelector("#named").textContent = saved.title;
+      confirm.returnValue = "";
+      confirm.showModal();
+    });
+    row.append(link, forget);
+    return row;
+  }
+
+  async function listConversations() {
+    const response = await fetch("/api/conversations");
+    if (!response.ok) return;
+    const { conversations } = await response.json();
+    list.replaceChildren(...conversations.map(entry));
+    none.hidden = conversations.length > 0;
+  }
+
+  confirm.addEventListener("close", async () => {
+    const saved = pending;
+    pending = null;
+    if (confirm.returnValue !== "delete" || !saved) return;
+    const response = await fetch(`/api/chat/${saved.id}`, { method: "DELETE" })
+      .catch(() => null);
+    if (!response?.ok) {
+      addError("Could not delete that conversation.");
+      return;
+    }
+    // Deleting the open conversation leaves nothing to show, so start afresh.
+    if (saved.id === conversationId) location.assign("/");
+    else listConversations();
+  });
 
   function add(className, fill) {
     const element = document.createElement("div");
@@ -135,6 +294,8 @@
       if (response.ok) {
         // A long answer is read from its first line, not its last.
         addAnswer(body.html).scrollIntoView({ block: "start" });
+        // A new conversation now exists, or an old one has a new title.
+        listConversations();
       } else {
         failure = body.error || `The request failed (${response.status}).`;
       }
@@ -166,6 +327,7 @@
   });
 
   load();
+  listConversations();
 </script>
 </body>
 </html>

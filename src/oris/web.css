@@ -44,15 +44,6 @@ nav { display: flex; gap: 1rem; flex: 1; font-size: 0.95rem; }
 nav a { color: var(--muted); text-decoration: none; }
 nav a:hover { color: var(--text); }
 nav span { box-shadow: 0 2px 0 var(--accent); }
-.new-chat {
-  color: var(--muted);
-  font-size: 0.9rem;
-  text-decoration: none;
-  padding: 0.2rem 0.7rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-}
-.new-chat:hover { color: var(--text); border-color: var(--muted); }
 
 .error { color: var(--error); }
 

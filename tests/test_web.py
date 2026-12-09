@@ -19,7 +19,9 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from test_scheduled_run_history import write_record
 
 from oris.chat import create_oris_graph
+from oris.knowledge import KnowledgeRepository
 from oris.scheduled_run_history import ScheduledRunHistory
+from oris.threat_reports import ThreatReportStore
 from oris.web import create_app
 
 
@@ -50,6 +52,9 @@ def _visit(
     load_search: Callable[[], Awaitable[BaseTool]] = _search_not_used,
     **site: Any,
 ) -> Any:
+    site.setdefault("knowledge", KnowledgeRepository(tmp_path / "knowledge.sqlite"))
+    site.setdefault("evidence", ThreatReportStore(tmp_path / "evidence", 30))
+
     async def run() -> Any:
         database_path = tmp_path / "checkpoints.sqlite"
         async with AsyncSqliteSaver.from_conn_string(str(database_path)) as saver:
@@ -143,6 +148,59 @@ def test_a_failed_turn_says_why_and_leaves_no_trace(tmp_path: Path) -> None:
     assert failed.status_code == 502
     assert "model offline" in failed.json()["error"]
     assert history["messages"] == []
+
+
+def test_saved_conversations_are_listed_newest_first_by_latest_request(
+    tmp_path: Path,
+) -> None:
+    """The list names each conversation by what was asked last, as it is now."""
+    earlier, later = str(uuid4()), str(uuid4())
+
+    async def visit(client: httpx.AsyncClient) -> Any:
+        await client.post(f"/api/chat/{earlier}", json={"text": "First question"})
+        await client.post(f"/api/chat/{later}", json={"text": "Other topic"})
+        await client.post(f"/api/chat/{earlier}", json={"text": "Latest question"})
+        return (await client.get("/api/conversations")).json()["conversations"]
+
+    listed = _visit(tmp_path, _model("An answer."), visit)
+
+    assert [(c["id"], c["title"]) for c in listed] == [
+        (earlier, "Latest question"),
+        (later, "Other topic"),
+    ]
+
+
+def test_deleting_a_conversation_takes_its_answers_and_evidence_and_nothing_else(
+    tmp_path: Path,
+) -> None:
+    """A deleted conversation leaves nothing behind for `/recall` or on disk."""
+    doomed, kept = str(uuid4()), str(uuid4())
+    knowledge = KnowledgeRepository(tmp_path / "knowledge.sqlite")
+    evidence = ThreatReportStore(tmp_path / "evidence", 30)
+    for thread in (doomed, kept):
+        knowledge.add_exchange(
+            thread_id=thread, request="Q", answer="A", selected_mode="chat"
+        )
+        evidence.save("8.8.8.8", {"provider": "result"}, thread_id=thread)
+
+    async def visit(client: httpx.AsyncClient) -> tuple[int, Any, Any]:
+        for thread in (doomed, kept):
+            await client.post(f"/api/chat/{thread}", json={"text": "Hello"})
+        deleted = await client.delete(f"/api/chat/{doomed}")
+        listed = (await client.get("/api/conversations")).json()["conversations"]
+        history = (await client.get(f"/api/chat/{doomed}")).json()["messages"]
+        return deleted.status_code, [c["id"] for c in listed], history
+
+    status, listed, history = _visit(
+        tmp_path, _model("An answer."), visit, knowledge=knowledge, evidence=evidence
+    )
+
+    assert status == 204
+    assert listed == [kept]
+    assert history == []
+    assert knowledge.count_by_source_ref(doomed) == 0
+    assert knowledge.count_by_source_ref(kept) == 1
+    assert [report.thread_id for report in evidence.recent()] == [kept]
 
 
 def test_the_address_of_the_site_opens_a_new_conversation(tmp_path: Path) -> None:

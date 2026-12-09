@@ -5,7 +5,9 @@ a later feature, so anyone who can reach the port can use the chat.
 
 The site is being built one feature at a time. Chat is plain chat with the
 model, through the same graph the other interfaces use, so the system prompt,
-history limits, tracing and saved conversations all come from there. Tools looks
+history limits, tracing and saved conversations all come from there. Beside it
+is the list of every saved conversation, from any interface, where one can be
+opened again or deleted. Tools looks
 up an indicator, CVE or threat actor with ThreatSyft and shows what came back,
 with no model involved. Status says whether ThreatSyft is ready to do that. Runs
 shows the scheduled jobs, what they did, and the reports they wrote. Search looks
@@ -28,10 +30,11 @@ from langgraph.graph.state import CompiledStateGraph
 from markdown_it import MarkdownIt
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse, RedirectResponse
+from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
 from oris.config import load_settings
+from oris.knowledge import KnowledgeRepository
 from oris.net_razor import call_net_razor_tool
 from oris.scheduled_run_history import DEFAULT_ROOT, ScheduledRun, ScheduledRunHistory
 from oris.schedules import (
@@ -39,8 +42,9 @@ from oris.schedules import (
     job_next_run,
     load_schedule_config,
 )
-from oris.sessions import session_transcript
+from oris.sessions import delete_session, list_sessions, session_transcript
 from oris.threat_intel import call_tool
+from oris.threat_reports import ThreatReportStore
 
 HOST = "0.0.0.0"
 PORT = 8420
@@ -149,6 +153,8 @@ def create_app(
     checkpoint_database_path: Path,
     load_threatsyft: Callable[[], Awaitable[dict[str, BaseTool]]],
     load_search: Callable[[], Awaitable[BaseTool]],
+    knowledge: KnowledgeRepository,
+    evidence: ThreatReportStore,
     runs: ScheduledRunHistory = _RECORDED_RUNS,
     schedule_file: Path = DEFAULT_SCHEDULE_FILE,
 ) -> Starlette:
@@ -173,6 +179,36 @@ def create_app(
         return JSONResponse(
             {"messages": [_message(role, text) for role, text in transcript]}
         )
+
+    def conversations(_request: Request) -> JSONResponse:
+        return JSONResponse(
+            {
+                "conversations": [
+                    {
+                        "id": summary.thread_id,
+                        "title": summary.title,
+                        "last_active": (
+                            summary.last_active.isoformat()
+                            if summary.last_active
+                            else None
+                        ),
+                    }
+                    for summary in list_sessions(checkpoint_database_path)
+                ]
+            }
+        )
+
+    def forget(request: Request) -> Response:
+        # A conversation's archived answers and stored evidence go with it.
+        # Left behind, `/recall` would still find answers from a conversation
+        # that no longer exists, and the evidence files are the most sensitive
+        # ones ORIS writes. Phoenix traces stay: they are Phoenix's data, with
+        # their own retention.
+        thread_id = str(request.path_params["conversation_id"])
+        delete_session(checkpoint_database_path, thread_id)
+        knowledge.delete_by_source_ref(thread_id)
+        evidence.delete_for_thread(thread_id)
+        return Response(status_code=204)
 
     async def send_message(request: Request) -> JSONResponse:
         text = (await request.json())["text"]
@@ -293,6 +329,12 @@ def create_app(
             Route("/api/search", search, methods=["POST"]),
             Route("/chat/{conversation_id:uuid}", _file(CHAT_PAGE, "text/html")),
             Route("/api/chat/{conversation_id:uuid}", conversation),
+            Route("/api/conversations", conversations),
+            Route(
+                "/api/chat/{conversation_id:uuid}",
+                forget,
+                methods=["DELETE"],
+            ),
             Route(
                 "/api/chat/{conversation_id:uuid}",
                 send_message,
@@ -312,14 +354,21 @@ async def _serve() -> None:
     # model, which should not happen merely by importing this module.
     from oris.web_research_app import (
         build_oris_graph,
+        knowledge_repository,
         load_research_tool,
         load_threatsyft_by_name,
+        threat_report_store,
     )
 
     async with AsyncSqliteSaver.from_conn_string(str(database_path)) as checkpointer:
         graph = await build_oris_graph(checkpointer)
         app = create_app(
-            graph, database_path, load_threatsyft_by_name, load_research_tool
+            graph,
+            database_path,
+            load_threatsyft_by_name,
+            load_research_tool,
+            knowledge_repository,
+            threat_report_store,
         )
         await uvicorn.Server(uvicorn.Config(app, host=HOST, port=PORT)).serve()
 

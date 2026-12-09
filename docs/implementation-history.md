@@ -8,6 +8,58 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-09 — The web chat lists saved conversations and can delete them
+
+The chat page now has a list of every saved conversation beside it, newest
+first. Each is named by its most recent request, as in the terminal interface.
+Clicking one opens it. A bin beside each one deletes it after a confirmation.
+**New chat** moved from the header to the top of the list.
+
+This is the first of three features the web site needs before the terminal
+interface can be removed. The list helps in two ways. It gives a history to
+return to. It also makes starting a fresh conversation for a new topic easy,
+which keeps the history sent to the model short.
+
+The list shows conversations from every interface, because they all share one
+checkpoint database. Opening a command-line conversation in the browser
+continues it there as plain chat. The browser does not change which conversation
+`oris` resumes. That pointer belongs to the command line, and the site has no
+single "current" conversation: each one has its own address.
+
+**Deleting takes the same three things the terminal interface takes.** It
+removes the conversation through the checkpointer's own `delete_thread`. It
+removes its `/recall` answers, so the archive does not keep answers from a
+conversation that no longer exists. It also removes its stored evidence, which
+are the most sensitive files ORIS writes. Phoenix traces are left alone, as
+before, because they are Phoenix's data with their own retention. Deleting the
+open conversation starts a new one.
+
+**The confirmation names the conversation and what goes with it, but gives no
+counts.** The terminal interface shows how many archived answers and evidence
+files will go. Counting evidence for one conversation would have needed a new
+store function and a second request before every delete. The plan asked only
+that the confirmation say what will go, so the counts were left out. They are
+easy to add if they turn out to matter.
+
+**The three delete steps are written out in the web site, not shared.** The
+terminal interface does the same three calls in its own code. Moving them into a
+shared function would have meant changing the terminal interface, which is
+being retired. Its copy goes when it does.
+
+The list loads when the page opens and again after every answer, because an
+answer can create a conversation or rename one. Listing reads each
+conversation's latest checkpoint. Measured on synthetic conversations of ten
+long turns each, 50 took 6 ms, 200 took 21 ms and 500 took 50 ms, so this was
+left as it is.
+
+Two new tests cover the behaviour. One checks the list order and naming. The
+other checks that a delete removes the conversation, its archived answers and
+its evidence, and leaves another conversation's alone. With the archive and
+evidence steps removed, the second test fails.
+
+The page was not checked in a real browser before this was committed. The
+script was syntax-checked, and the routes were exercised through the tests.
+
 ## 2026-11-08 — Search can choose its time window and result count
 
 The Search page shipped with a fixed 7 days and Net-Razor's default of 10 results

@@ -70,7 +70,8 @@ once and used by both.
 The web site is the third, and the interface ORIS is moving towards. It is not a
 copy of the terminal interface. It is being built one feature at a time and
 serves the trusted local network with no login. So far it has plain chat with the
-model, without specialists, slash commands or `/recall` archiving, and a tools
+model, without specialists, slash commands or `/recall` archiving, beside a list
+of every saved conversation that can open or delete one, and a tools
 page that looks up indicators, CVEs and threat actors through ThreatSyft without
 involving the model, a search page over Hacker News, X, arXiv and GitHub through
 Net-Razor, also without the model, a status page showing whether ThreatSyft is
@@ -582,17 +583,6 @@ that has never successfully run would be scheduling a guess.
   are affected has not been checked, and neither has whether this is a LangGraph
   bug.
 
-- [ ] **A session list on the web site.** Show past conversations, open one,
-  start a new one, and delete one. A list gives you a history to return to. It
-  also makes it easy to start fresh when the topic changes, which keeps the
-  conversation sent to the model short. Deleting a conversation must remove the
-  same things the terminal interface removes: the conversation, its `/recall`
-  archive rows, and the Threat Intel and podcast evidence it collected. Ask for
-  confirmation first, and say what will go. The functions that list and delete
-  sessions already exist and are tested, so this is mostly a page. This is one
-  of the features the terminal interface has and the web site lacks. The
-  terminal interface cannot be removed until the web site has it.
-
 - [ ] **A troubleshooting section on the web site.** One place for checking
   what ORIS did and whether its parts are working. It holds:
   - Past runs from the Phoenix traces: which steps ran, how long each took, and
@@ -652,8 +642,9 @@ that has never successfully run would be scheduling a guess.
   errors. Check LangGraph's documented way to stream progress to a browser
   before choosing how to send it.
 
-  This item, with the two above, is what stands between the web site and
-  removing the terminal interface.
+  This item and the troubleshooting section above are what stand between the
+  web site and removing the terminal interface. The session list was the first
+  of the three, done 2026-12-09.
 
 - [x] Add schedule management to the terminal interface. Done
   2026-09-05: `/schedule` lists the jobs in `schedules.toml` with the date and

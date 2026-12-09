@@ -1,5 +1,5 @@
-import json, time, urllib.request
-BASE="http://172.16.2.5:8000/v1"; KEY="sk-omlx-xneeSD7uRgINS5ni39ZB1XKx"; MODEL="gpt-oss-20b-MXFP4-Q8"
+import json, os, time, urllib.request
+BASE="http://172.16.2.5:8000/v1"; KEY=os.environ["LOCAL_LLM_API_KEY"]; MODEL="gpt-oss-20b-MXFP4-Q8"
 SCHEMA={"type":"object","properties":{"findings":{"type":"string"},"bears_on_topic":{"type":"boolean"}},
         "required":["findings","bears_on_topic"],"additionalProperties":False}
 ITEM=("Title: Show HN: I built an agent framework in 400 lines\n"

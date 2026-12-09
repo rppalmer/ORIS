@@ -582,6 +582,40 @@ that has never successfully run would be scheduling a guess.
   are affected has not been checked, and neither has whether this is a LangGraph
   bug.
 
+- [ ] **A session list on the web site.** Show past conversations, open one,
+  start a new one, and delete one. A list gives you a history to return to. It
+  also makes it easy to start fresh when the topic changes, which keeps the
+  conversation sent to the model short. Deleting a conversation must remove the
+  same things the terminal interface removes: the conversation, its `/recall`
+  archive rows, and the Threat Intel and podcast evidence it collected. Ask for
+  confirmation first, and say what will go. The functions that list and delete
+  sessions already exist and are tested, so this is mostly a page. This is one
+  of the features the terminal interface has and the web site lacks. The
+  terminal interface cannot be removed until the web site has it.
+
+- [ ] **A troubleshooting section on the web site.** One place for checking
+  what ORIS did and whether its parts are working. It holds:
+  - Past runs from the Phoenix traces: which steps ran, how long each took, and
+    how many tokens each used. This can be filtered to one conversation or
+    shown for all.
+  - The exact system prompt each model call in a run was given.
+  - The stored evidence behind a run.
+  - Whether the scheduler and Phoenix are running.
+  - ThreatSyft provider status and local catalog status. The current Status
+    page already shows these and moves into this section.
+
+  The section only shows service status. It has no start, stop or restart
+  buttons. The services are system daemons, so controlling them needs root,
+  and the site has no login. Restarting stays with `sudo orisctl` over SSH. The
+  terminal interface's own Phoenix start and restart keys likely fail for the
+  same reason, but this is unverified.
+
+  The ORIS site has to show the traces itself. Phoenix's own interface only
+  accepts connections from the machine it runs on. The code that reads Phoenix's
+  database is separate from the terminal interface and can be reused as it is.
+  Exporting activity to JSON is not carried over, since nothing shows it being
+  used.
+
 - [x] Add schedule management to the terminal interface. Done
   2026-09-05: `/schedule` lists the jobs in `schedules.toml` with the date and
   time each next runs, and `/runs` lists recent scheduled runs and prints one

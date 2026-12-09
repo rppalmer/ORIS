@@ -616,6 +616,45 @@ that has never successfully run would be scheduling a guess.
   Exporting activity to JSON is not carried over, since nothing shows it being
   used.
 
+- [ ] **Specialists in the web chat, chosen by the router or a mode picker.**
+  Today the web chat sends every message as plain chat, which skips the router.
+  It should send ordinary messages through the router instead, as the command
+  line does. The router already chooses chat, Web Research, recall, Community
+  Research or Podcast Catch-up on its own, so no slash command is needed for
+  those.
+
+  A row of mode buttons sits above the message box: Auto, Chat, Research,
+  Recall, Community, Podcasts and Threat Intel. Auto is the default and uses the
+  router. The others force a route. Some modes add their own choices:
+  - Community adds checkboxes for X, Hacker News and arXiv.
+  - Podcasts adds a menu of "All new episodes" and each configured show.
+  - Threat Intel shows a warning that it sends indicators to outside providers
+    and uses paid credits.
+
+  The picker goes back to Auto after every message. Otherwise a Threat Intel
+  choice left in place would spend credits on the next ordinary question.
+  Threat Intel stays unreachable from the router, as ADR 001 requires. The
+  picker is the explicit choice.
+
+  Each answer says which route produced it and whether the router chose it.
+  A running turn shows which step it is on and has a Stop button. Successful
+  answers are added to the `/recall` archive, following the same rule as the
+  command line.
+
+  Two decisions stay as they are. The router decides before answering. It does
+  not answer first and search only when unsure, because a local model rarely
+  notices when it does not know. Recall still runs only when a question asks
+  about earlier conversations or reports. It does not search the archive on
+  every message, because unrelated old chats then leak into new answers.
+
+  This depends on the item above about failed steps. Showing progress from
+  inside a specialist needs the streaming option that currently re-raises
+  errors. Check LangGraph's documented way to stream progress to a browser
+  before choosing how to send it.
+
+  This item, with the two above, is what stands between the web site and
+  removing the terminal interface.
+
 - [x] Add schedule management to the terminal interface. Done
   2026-09-05: `/schedule` lists the jobs in `schedules.toml` with the date and
   time each next runs, and `/runs` lists recent scheduled runs and prints one

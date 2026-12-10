@@ -422,6 +422,10 @@ box choose how:
 - **Threat Intel** looks things up with ThreatSyft, as `/threat` does. It warns
   that any indicator in the message may be sent to outside providers and use
   paid credits. The router never picks Threat Intel; only this button does.
+  Under it, choose **Indicator reputation** or **CVE or threat actor** to force
+  one kind of lookup, or leave **Let ORIS decide**. Tick **Raw evidence report**
+  to get the collected evidence instead of a written answer. These are the
+  `enrich`, `ref` and `report` words of `/threat`.
 
 The choice goes back to Auto after each message, so a Threat Intel choice
 cannot carry over to the next question by accident. Slash commands are not used

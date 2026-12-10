@@ -108,6 +108,7 @@
   #hint.warning { color: var(--error); }
   #sources { display: flex; gap: 1rem; margin: 0 0 0.25rem; font-size: 0.9rem; }
   #shows { margin: 0 0 0.25rem; font-size: 0.9rem; }
+  #lookup { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin: 0 0 0.25rem; font-size: 0.9rem; }
   #show { font: inherit; padding: 0.2rem 0.4rem; border-radius: 0.5rem; }
 
   #compose {
@@ -166,6 +167,12 @@
         <label><input type="checkbox" value="x" checked> X</label>
         <label><input type="checkbox" value="hn" checked> Hacker News</label>
         <label><input type="checkbox" value="arxiv" checked> arXiv</label>
+      </div>
+      <div id="lookup" role="group" aria-label="Threat Intel options" hidden>
+        <label><input type="radio" name="lookup" value="" checked> Let ORIS decide</label>
+        <label><input type="radio" name="lookup" value="enrich"> Indicator reputation</label>
+        <label><input type="radio" name="lookup" value="ref"> CVE or threat actor</label>
+        <label><input type="checkbox" id="raw"> Raw evidence report</label>
       </div>
       <p id="shows" hidden>
         <label>Show <select id="show"><option value="">All new episodes</option></select></label>
@@ -231,12 +238,14 @@
   const hint = document.querySelector("#hint");
   const chosenMode = () => document.querySelector("[name=mode]:checked").value;
   const sources = document.querySelector("#sources");
+  const lookup = document.querySelector("#lookup");
   const ticked = () => [...sources.querySelectorAll(":checked")].map((box) => box.value);
   const showHint = () => {
     const mode = chosenMode();
     hint.textContent = HINTS[mode];
     hint.classList.toggle("warning", mode === "threat_intel");
     sources.hidden = mode !== "community_research";
+    lookup.hidden = mode !== "threat_intel";
     // A catch-up is chosen from the menu, so there is nothing to type.
     const podcasts = mode === "podcast_catch_up";
     shows.hidden = !podcasts;
@@ -414,10 +423,16 @@
     if ((!text && !podcasts) || busy) return;
     // Community reads the sources off the front of the request, as `/community`
     // does. All three ticked is its default, so nothing is added.
+    // Threat Intel reads its options the same way as `/threat report enrich`.
     const narrowed = ticked();
-    const request = mode === "community_research" && narrowed.length < 3
-      ? `${narrowed.join(" ")} ${text}`
-      : text;
+    let request = text;
+    if (mode === "community_research" && narrowed.length < 3) {
+      request = `${narrowed.join(" ")} ${text}`;
+    } else if (mode === "threat_intel") {
+      const raw = document.querySelector("#raw").checked ? "report" : "";
+      const kind = document.querySelector("[name=lookup]:checked").value;
+      request = [raw, kind, text].filter(Boolean).join(" ");
+    }
     box.value = "";
     fitBox();
     setBusy(true);
@@ -483,6 +498,8 @@
     listConversations();
     // Each request picks its own mode; Auto is where every one starts.
     document.querySelector("[name=mode][value=auto]").checked = true;
+    document.querySelector("[name=lookup][value='']").checked = true;
+    document.querySelector("#raw").checked = false;
     showHint();
     setBusy(false);
     send.disabled = false;

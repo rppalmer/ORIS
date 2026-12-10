@@ -105,6 +105,8 @@
   .ask { width: 100%; max-width: 46rem; margin: 0 auto; padding: 0 1rem; }
   .ask .modes { justify-content: flex-start; margin: 0.25rem 0 0.25rem; }
   #hint { color: var(--muted); font-size: 0.82rem; margin: 0 0 0.25rem; }
+  #hint.warning { color: var(--error); }
+  #sources { display: flex; gap: 1rem; margin: 0 0 0.25rem; font-size: 0.9rem; }
 
   #compose {
     display: flex;
@@ -153,8 +155,15 @@
         <label><input type="radio" name="mode" value="chat"><span>Chat</span></label>
         <label><input type="radio" name="mode" value="web_research"><span>Research</span></label>
         <label><input type="radio" name="mode" value="local_knowledge"><span>Recall</span></label>
+        <label><input type="radio" name="mode" value="community_research"><span>Community</span></label>
+        <label><input type="radio" name="mode" value="threat_intel"><span>Threat Intel</span></label>
       </div>
       <p id="hint"></p>
+      <div id="sources" role="group" aria-label="Community sources" hidden>
+        <label><input type="checkbox" value="x" checked> X</label>
+        <label><input type="checkbox" value="hn" checked> Hacker News</label>
+        <label><input type="checkbox" value="arxiv" checked> arXiv</label>
+      </div>
     </div>
     <form id="compose">
       <textarea rows="1" placeholder="Message ORIS" aria-label="Message ORIS" autofocus></textarea>
@@ -195,6 +204,11 @@
     chat: "The model answers on its own. Nothing is looked up.",
     web_research: "Searches the web and cites its sources.",
     local_knowledge: "Searches answers ORIS has given before.",
+    community_research: "A week of posts and papers on a topic, from the sources ticked.",
+    threat_intel:
+      "Looks up indicators, CVEs and threat actors with ThreatSyft. Any IP address, " +
+      "domain, URL or file hash in your message may be sent to outside providers, " +
+      "which can use paid credits.",
   };
   const ROUTES = {
     chat: "Chat",
@@ -206,7 +220,20 @@
   };
   const hint = document.querySelector("#hint");
   const chosenMode = () => document.querySelector("[name=mode]:checked").value;
-  const showHint = () => { hint.textContent = HINTS[chosenMode()]; };
+  const sources = document.querySelector("#sources");
+  const ticked = () => [...sources.querySelectorAll(":checked")].map((box) => box.value);
+  const showHint = () => {
+    const mode = chosenMode();
+    hint.textContent = HINTS[mode];
+    hint.classList.toggle("warning", mode === "threat_intel");
+    sources.hidden = mode !== "community_research";
+  };
+  // Searching no source would find nothing, so the last one stays ticked.
+  for (const source of sources.querySelectorAll("input")) {
+    source.addEventListener("change", () => {
+      if (ticked().length === 0) source.checked = true;
+    });
+  }
   for (const radio of document.querySelectorAll("[name=mode]")) {
     radio.addEventListener("change", showHint);
   }
@@ -346,6 +373,12 @@
     const text = box.value.trim();
     if (!text || busy) return;
     const mode = chosenMode();
+    // Community reads the sources off the front of the request, as `/community`
+    // does. All three ticked is its default, so nothing is added.
+    const narrowed = ticked();
+    const request = mode === "community_research" && narrowed.length < 3
+      ? `${narrowed.join(" ")} ${text}`
+      : text;
     box.value = "";
     fitBox();
     setBusy(true);
@@ -368,7 +401,7 @@
       const response = await fetch(address, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, mode }),
+        body: JSON.stringify({ text: request, mode }),
       });
       if (response.ok) {
         // The first step names the work; the rest say how far it has got.

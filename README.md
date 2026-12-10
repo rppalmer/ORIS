@@ -409,9 +409,14 @@ Only run it on a network you trust.
 **Chat** answers each message the way `oris` does. Above the message box you
 choose how. **Auto** lets the router decide between chat, web research, recall,
 community research and podcasts. **Chat** asks the model alone. **Research**
-searches the web. **Recall** searches answers ORIS has given before. The choice
-goes back to Auto after each message. Slash commands are not used here; the
-choice replaces them.
+searches the web. **Recall** searches answers ORIS has given before. **Community**
+searches a week of X, Hacker News and arXiv, and shows a tick box for each so
+you can leave some out. **Threat Intel** looks things up with ThreatSyft, as
+`/threat` does, and warns that any indicator in the message may be sent to
+outside providers and use paid credits. The router never picks Threat Intel;
+only this button does. The choice goes back to Auto after each message, so a
+Threat Intel choice cannot carry over to the next question by accident. Slash
+commands are not used here; the choice replaces them.
 
 While ORIS works, the page shows the step it is on and how long it has taken.
 **Stop** ends the turn. A stopped or failed message is not kept, and its text is

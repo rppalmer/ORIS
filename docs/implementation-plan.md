@@ -70,7 +70,8 @@ once and used by both.
 The web site is the third, and the interface ORIS is moving towards. It is not a
 copy of the terminal interface. It is being built one feature at a time and
 serves the trusted local network with no login. So far it has chat through the router,
-with a picker for Auto, Chat, Research and Recall and `/recall` archiving, beside a list
+with a picker for Auto, Chat, Research, Recall, Community and Threat Intel,
+and `/recall` archiving, beside a list
 of every saved conversation that can open or delete one, and a tools
 page that looks up indicators, CVEs and threat actors through ThreatSyft without
 involving the model, a search page over Hacker News, X, arXiv and GitHub through
@@ -572,10 +573,10 @@ that has never successfully run would be scheduling a guess.
 ### Interfaces
 
 - [ ] **Specialists in the web chat, chosen by the router or a mode picker.**
-  The first step is done: messages go through the router, and the picker
-  offers Auto, Chat, Research and Recall. Each turn streams its steps, can be
-  stopped, labels its route and is archived. What remains is Community with
-  its source checkboxes, Threat Intel with its warning, and Podcasts with its
+  The first two steps are done: messages go through the router, and the picker
+  offers Auto, Chat, Research, Recall, Community with its source checkboxes,
+  and Threat Intel with its warning. Each turn streams its steps, can be
+  stopped, labels its route and is archived. What remains is Podcasts with its
   show menu. The router already chooses chat, Web Research, recall, Community
   Research or Podcast Catch-up on its own, so no slash command is needed for
   those.

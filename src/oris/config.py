@@ -163,17 +163,6 @@ class Settings(BaseSettings):
         return self.phoenix_working_directory / "phoenix.db"
 
     @property
-    def export_directory(self) -> Path:
-        """Where `/threat export` copies a stored evidence report.
-
-        Anchored to the fixed root rather than derived from the threat-report
-        directory. Deriving it meant that pointing `ORIS_THREAT_REPORT_DIR`
-        somewhere else silently moved the exports as well — a setting doing a
-        second, undocumented thing.
-        """
-        return ORIS_HOME / "artifacts" / "exports"
-
-    @property
     def phoenix_url(self) -> str:
         """The Phoenix UI, derived from the endpoint traces are already sent to."""
         endpoint = str(self.phoenix_collector_endpoint)

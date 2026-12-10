@@ -610,9 +610,9 @@ that has never successfully run would be scheduling a guess.
 - [ ] Decide whether a long turn needs a cancel key. Per-step status now names
   the running graph node, which was the larger half of the complaint; whether
   the remaining wait is worth interrupting is a question for real use.
-- [x] Export a stored Threat Intel report to a file. Done 2026-09-08:
-  `/threat export [id]` copies one report into the fixed export folder, newest
-  when no ID is given, in both interfaces and shared through `commands.py`.
+- [x] Export a stored Threat Intel report to a file. Done 2026-09-08, and
+  removed 2026-12-09: `/threat export [id]` copied one report into a fixed
+  export folder, newest when no ID was given.
 
   A fixed folder rather than a path the user types, which keeps this from being
   the first command in ORIS that writes anywhere it is told to. It reuses the

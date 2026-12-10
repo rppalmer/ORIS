@@ -101,8 +101,7 @@ history and knowledge index are live.
 
 Every storage path already defaults to somewhere under `~/.oris` and needs no
 configuration; the last four exist to point an installation at directories it
-already has. A leading `~` is expanded. `/threat export` always copies to
-`~/.oris/artifacts/exports` and does not follow `ORIS_THREAT_REPORT_DIR`.
+already has. A leading `~` is expanded.
 
 ## Installing on another machine
 
@@ -248,8 +247,6 @@ re-clone and is the same data whatever directory ORIS was started in:
   the web site deletes the reports it produced. Otherwise they are
   deleted after `ORIS_THREAT_REPORT_RETENTION_DAYS` (default 30); copy one
   elsewhere to keep it. The sweep runs when a report is written.
-- `~/.oris/artifacts/exports/` contains evidence reports copied there by
-  `/threat export`.
 - `~/.oris/traces/phoenix/` contains local Phoenix data when tracing is enabled.
   The web site reads `phoenix.db` from here, read-only.
 

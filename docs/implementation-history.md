@@ -8,6 +8,25 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-09 — `/threat export` is removed
+
+`/threat export [id]` copied a stored evidence report into
+`~/.oris/artifacts/exports/`. It was added on 2026-09-08 so a report could be
+handed to something else as a file. With the web site, a report can be read and
+copied from the page, and the stored file itself can be copied straight out of
+`~/.oris/artifacts/threat/`. So the command no longer did anything that could
+not already be done, and it went with the store's copy function, the export
+folder setting and their nine tests.
+
+`/threat show` and `/schedule run` were kept. `/threat show` can open any
+stored report by ID, which the web site cannot yet do. `/schedule run` is the
+only way to start a job when the web server is not running, which is when the
+command line is most likely to be used. Typing `/threat export` now reaches
+Threat Intel as an ordinary lookup of the word "export". That needs no
+indicator, so it sends nothing to the paid providers.
+
+The export folder is no longer written. Anything already in it is left alone.
+
 ## 2026-12-09 — The terminal interface is removed
 
 `oris-tui`, the tabbed terminal interface, is gone. ORIS now has two front ends:

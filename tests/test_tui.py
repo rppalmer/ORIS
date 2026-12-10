@@ -923,8 +923,10 @@ def test_confirming_also_removes_the_evidence_that_conversation_collected(
     async def drive() -> tuple[str, list[str], list[str | None]]:
         app, _, _ = _build(tmp_path, evidence=True)
         app.checkpoint_database_path = _with_sessions(tmp_path)
+        # Dated with the other report. Saving prunes anything past retention,
+        # so a report saved today would delete the fixed-date one above.
         app.threat_report_store.save(
-            "enrich 1.1.1.1", {"enrich": {}}, thread_id="other"
+            "enrich 1.1.1.1", {"enrich": {}}, thread_id="other", now=STARTED_AT
         )
         async with app.run_test(size=(110, 30)) as pilot:
             app._load_sessions()

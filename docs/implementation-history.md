@@ -8,6 +8,55 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-10 — ORIS stays on Qwen3.5 after testing Inkling 2 Mini and MTP
+
+ORIS keeps `Qwen3.5-35B-A3B-OptiQ-4bit`. Inkling 2 Mini and gpt-oss-20b were
+measured against it on oMLX 0.8.5. Neither was better for ORIS. Speculative
+decoding (MTP) was also tested on Qwen3.5 and Inkling, and it made no
+difference.
+
+**How it was measured.** A scratch harness ran Community Research's own
+per-item call, with the same prompt, schema, 512-token limit and 8 calls at a
+time. Only the model changed. Every model read the same two saved Net-Razor
+results: "AI agents" (50 items) and "local LLM" (43 items). Both came from
+Hacker News and arXiv only, because X search was failing on the mini. Each model
+ran with the `oris-research` settings (temperature 0, thinking off), three runs
+per set. The August benchmark sets no longer existed, so these times are not
+comparable with the August ones.
+
+**Results, in seconds per set:**
+
+- Qwen3.5: 157 to 168 with MTP off, and 162 to 170 with MTP on. No failures in
+  558 calls.
+- gpt-oss-20b: about 98 to 107 once warm. The August problem is gone: oMLX now
+  stops it after one JSON object, and all 279 calls stopped cleanly. But it
+  marked 98% of items as on topic, title-only posts included, against Qwen's 83
+  to 93%. It also put full URLs into its findings about six times per 50 items,
+  which the prompt forbids.
+- Inkling 2 Mini (`oQ4e-mtp`): 313 to 413 with MTP off and 354 to 390 with MTP
+  on, about 2.3 times slower than Qwen3.5. Its findings were longer, about 85
+  words against Qwen's 53, though the prompt asks for two or three sentences.
+  They carried about 60% more figures. It marked every "AI agents" item as on
+  topic. Eleven of its calls were dropped by the connection. Each dropped call
+  had run longer than any successful one, and oMLX recorded no error. Neither of
+  the faster models had a single drop. The cause was not found.
+
+**Why MTP did not help.** oMLX 0.8.5 does now run MTP on JSON-schema requests,
+which it did not in August. When it runs, 75 to 85% of its drafted tokens are
+accepted. But it only runs while a single request is in progress. When a second
+request arrives, oMLX switches to ordinary batched decoding. Community Research
+sends eight item calls at a time, so MTP almost never gets to run. The same
+limit applies to any model. MTP might help a step that makes one call at a time,
+such as routing, but that was not measured.
+
+**What was rejected.** Inkling for its speed and its unexplained dropped calls.
+gpt-oss because its speed came with worse judgement about which items matter.
+Qwen4-35B-A3B was not tested. The available 4-bit build is about 37 GB, and the
+mini's memory ceiling is 29 GB. Testing Qwen3.6 with MTP was skipped too: it
+tied with Qwen3.5 in August's blind read, and MTP cannot help this workload.
+Whether Inkling's denser findings read better was never put through a blind
+read, because the speed gap made the question moot.
+
 ## 2026-12-09 — `/threat export` is removed
 
 `/threat export [id]` copied a stored evidence report into

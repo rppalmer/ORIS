@@ -418,14 +418,18 @@ measured to disable three things at once:
   5,200 characters of reasoning with no schema, and 87 tokens with zero
   reasoning once the schema was attached.
 - **Speculative decoding never happens.** DFlash on and off measured 269s
-  against 267s and 273s, with identical output.
+  against 267s and 273s, with identical output. (Since oMLX 0.8.5, MTP does run
+  under the schema, but only while a single request is in progress. That still
+  rules out Community Research's fan-out, which measured the same with MTP on
+  and off on 2026-12-10. See the history entry for that date.)
 - **Two installed models are unusable.** GLM-4.7-Flash emits malformed JSON.
   gpt-oss-20b emits *correct* JSON and then never stops: under the grammar it
   wrote the same valid object three times over and ran out of budget, finishing
   on `length` rather than `stop`. Asked again on 2026-08-29 with the same schema
   described in the prompt instead of enforced, it answered correctly on the
   first try in 5.4 seconds. The model is not the problem here; oMLX's
-  constrained decoding is.
+  constrained decoding is. (oMLX 0.8.5 fixed this: all 279 calls in the
+  2026-12-10 retest stopped cleanly.)
 
 All three costs are real. They are also all smaller than what the schema buys.
 
@@ -466,12 +470,13 @@ faster than the deployed schema path at 308s and 158s. It invented nothing:
 zero figures and zero names on both sets. What it costs is substance. Figures
 per item fell from 2.28 to 1.74 and from 2.61 to 1.90, against 2.14 and 3.19
 for the deployed setup. The reasoning was finding the specifics. So gpt-oss is
-not inherently slow here — but it is only fast when it stops looking, and it
-still cannot use the grammar. Density separates bad from good. It does not separate good from good, and it rewards terseness, so
+not inherently slow here — but it is only fast when it stops looking. (Its
+grammar failure was fixed in oMLX by 0.8.5. Retested on 2026-12-10, it was
+faster than Qwen3.5 but worse at judging which items matter; see the history.) Density separates bad from good. It does not separate good from good, and it rewards terseness, so
 figures per item is the better of the two measures.
 
-The schema's real cost is therefore narrower than it looked. It excludes gpt-oss
-and GLM, and it forecloses reasoning. Neither turned out to be worth having.
+The schema's real cost is therefore narrower than it looked. It excluded gpt-oss
+(until oMLX fixed it) and GLM, and it forecloses reasoning. Neither turned out to be worth having.
 
 Part of the schema did come off, and it paid. `cited_urls` left on 2026-08-28,
 because the model was being asked to retype a 19-digit X status id it was never

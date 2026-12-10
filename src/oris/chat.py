@@ -26,6 +26,12 @@ from oris.search import WebSearchRequest
 
 ROUTING_SYSTEM_PROMPT = load_system_prompt("routing_system.txt")
 DIRECT_CHAT_SYSTEM_PROMPT = load_system_prompt("direct_chat_system.txt")
+CONVERSATION_TITLE_SYSTEM_PROMPT = load_system_prompt("conversation_title_system.txt")
+
+# How much of the first answer the naming call reads. The opening says what a
+# conversation is about, and a long report would otherwise make the local model
+# read thousands of words to produce six.
+TITLE_ANSWER_CHARACTERS = 2000
 
 RouterMode = Literal[
     "chat",
@@ -131,6 +137,8 @@ class ORISState(MessagesState):
     resolved_request: NotRequired[str]
     request_succeeded: NotRequired[bool]
     request_error: NotRequired[str | None]
+    title: NotRequired[str]
+    """A short name for the conversation, made once after its first answer."""
 
 
 COMMUNITY_SOURCE_WORDS = {"x": "x", "hn": "hn", "arxiv": "arxiv"}
@@ -545,6 +553,32 @@ def create_oris_graph(
             content = f"{content}\n\n{status_table}"
         return {"messages": [AIMessage(content=content)]}
 
+    def name_conversation(state: ORISState) -> dict[str, str]:
+        """Name a new conversation from its first request and answer.
+
+        Runs at the end of every successful turn and does nothing once a name
+        exists, so the model is asked once per conversation. A failed turn
+        never gets here, because an error handler ends the run.
+        """
+        if state.get("title"):
+            return {}
+        messages = state["messages"]
+        request = next(m for m in messages if isinstance(m, HumanMessage))
+        answer = str(messages[-1].text)[:TITLE_ANSWER_CHARACTERS]
+        reply = model.invoke(
+            [
+                SystemMessage(content=CONVERSATION_TITLE_SYSTEM_PROMPT),
+                HumanMessage(content=f"Request:\n{request.text}\n\nAnswer:\n{answer}"),
+            ]
+        )
+        title = " ".join(str(reply.text).split()).strip("\"'.")
+        return {"title": title} if title else {}
+
+    def keep_answer_without_title(state: ORISState, error: NodeError) -> dict:
+        # The answer is already saved. A conversation that could not be named
+        # keeps being listed by its latest request instead.
+        return {}
+
     builder = StateGraph(ORISState)
     for node_name, action in (
         ("validate_request", validate_request),
@@ -557,6 +591,11 @@ def create_oris_graph(
         ("threat_intel", run_threat_intel),
     ):
         builder.add_node(node_name, action, error_handler=close_failed_request)
+    builder.add_node(
+        "name_conversation",
+        name_conversation,
+        error_handler=keep_answer_without_title,
+    )
 
     builder.add_edge(START, "validate_request")
     builder.add_edge("validate_request", "route_request")
@@ -566,5 +605,6 @@ def create_oris_graph(
         sorted(NODE_BY_SELECTED_MODE.values()),
     )
     for specialist_node in sorted(NODE_BY_SELECTED_MODE.values()):
-        builder.add_edge(specialist_node, END)
+        builder.add_edge(specialist_node, "name_conversation")
+    builder.add_edge("name_conversation", END)
     return builder.compile(checkpointer=checkpointer)

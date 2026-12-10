@@ -445,9 +445,14 @@ as they are from `oris`.
 
 Each conversation has its own address, so refreshing keeps your place, and
 **New chat** starts another. Conversations are saved with the ones from `oris`
-and `oris-tui`, so all of them appear in the list beside the chat, newest first
-and named by their most recent request. Opening one from the list continues it
-here.
+and `oris-tui`, so all of them appear in the list beside the chat, newest first.
+Opening one from the list continues it here.
+
+After a new conversation's first answer, the model gives it a short name, such
+as "LaunchAgent vs LaunchDaemon". This happens once, from any interface, and
+adds a second or two to that first answer. The name does not change as the
+conversation moves on. A conversation from before this, or one the model could
+not name, is listed by its most recent request instead.
 
 The bin beside a conversation deletes it, after asking. Deleting removes the
 conversation, the answers it added to the `/recall` archive, and the evidence
@@ -542,9 +547,8 @@ uv sync --extra tui
 uv run oris-tui
 ```
 
-**Chat** is the working surface: past sessions on the left, named by their most
-recent request so the name agrees with the time beside it, and the conversation
-on the right. Selecting a session replays it and continues it, and that choice is
+**Chat** is the working surface: past sessions on the left, named as in the
+web chat, and the conversation on the right. Selecting a session replays it and continues it, and that choice is
 written to `data/current_session`, so `oris` and `oris-tui` resume the same
 conversation. The up arrow recalls earlier requests from the session itself.
 

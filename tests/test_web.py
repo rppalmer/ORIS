@@ -127,7 +127,7 @@ def test_a_message_is_answered_by_plain_chat_with_formatting(tmp_path: Path) -> 
     assert "<strong>bold</strong>" in outcome["html"]
     assert outcome["route"] == "chat"
     assert outcome["chosen"] is False
-    assert model.invoke.call_args.args[0][-1].content == "Hello"
+    assert model.invoke.call_args_list[0].args[0][-1].content == "Hello"
     model.with_structured_output.return_value.invoke.assert_not_called()
 
 
@@ -249,24 +249,52 @@ def test_stopping_a_turn_ends_it_and_archives_nothing(tmp_path: Path) -> None:
     assert knowledge.count_by_source_ref(str(conversation)) == 0
 
 
-def test_saved_conversations_are_listed_newest_first_by_latest_request(
+def test_a_conversation_is_listed_by_the_name_given_after_its_first_answer(
     tmp_path: Path,
 ) -> None:
-    """The list names each conversation by what was asked last, as it is now."""
+    """Named once, newest first; a later turn neither renames nor asks again."""
     earlier, later = str(uuid4()), str(uuid4())
+    model = Mock()
+    model.invoke.side_effect = [
+        AIMessage(content="An answer."),
+        AIMessage(content="Earlier topic"),
+        AIMessage(content="An answer."),
+        AIMessage(content="Later topic"),
+        AIMessage(content="An answer."),
+    ]
 
     async def visit(client: httpx.AsyncClient) -> Any:
         await _ask(client, earlier, "First question")
-        await _ask(client, later, "Other topic")
+        await _ask(client, later, "Other question")
         await _ask(client, earlier, "Latest question")
         return (await client.get("/api/conversations")).json()["conversations"]
 
-    listed = _visit(tmp_path, _model("An answer."), visit)
+    listed = _visit(tmp_path, model, visit)
 
     assert [(c["id"], c["title"]) for c in listed] == [
-        (earlier, "Latest question"),
-        (later, "Other topic"),
+        (earlier, "Earlier topic"),
+        (later, "Later topic"),
     ]
+    assert model.invoke.call_count == 5
+
+
+def test_a_conversation_that_cannot_be_named_keeps_its_answer(
+    tmp_path: Path,
+) -> None:
+    """Naming is extra: its failure costs the name, never the answer."""
+    conversation = str(uuid4())
+    model = Mock()
+    model.invoke.side_effect = [AIMessage(content="An answer."), RuntimeError("busy")]
+
+    async def visit(client: httpx.AsyncClient) -> Any:
+        outcome = (await _ask(client, conversation, "What is LangGraph?"))[-1]
+        listed = (await client.get("/api/conversations")).json()["conversations"]
+        return outcome, listed
+
+    outcome, listed = _visit(tmp_path, model, visit)
+
+    assert "An answer." in outcome["html"]
+    assert listed[0]["title"] == "What is LangGraph?"
 
 
 def test_deleting_a_conversation_takes_its_answers_and_evidence_and_nothing_else(

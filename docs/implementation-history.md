@@ -8,6 +8,74 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-09 — Conversations are named by the model
+
+Conversations used to be listed by their most recent request, which often reads
+badly: "yes", "do that", or a bare IP address. Now, after a conversation's first
+successful answer, one short model call names it, such as "LaunchAgent vs
+LaunchDaemon". This works the same from the web site, `oris` and `oris-tui`.
+
+**The name lives in the graph's state.** It is a `title` value next to the
+messages. LangGraph's documentation says state values persist with the
+conversation by default, so the name needed no table of its own. It is deleted
+along with the conversation, and it is read from the same checkpoint the
+session list already reads. A separate store was rejected because it would be
+a second place to keep in step with the conversation.
+
+**A step at the end of every turn does the naming.** It returns immediately
+once a name exists, so the model is asked once per conversation. A failed turn
+never reaches it, because LangGraph ends the run after a step's error handler.
+That was checked with a small graph before relying on it. The naming step has
+its own error handler that changes nothing, so a failed naming call costs the
+name and never the answer.
+
+**The cost was measured, not guessed.** Against Qwen3.5-35B-A3B on oMLX, two
+naming calls took 2.6 and 1.0 seconds, used about 150 prompt tokens, wrote three
+to five words, and spent no tokens on reasoning. A token limit on the call was
+considered and left out, because nothing it would prevent had happened. Only
+the first 2,000 characters of the answer are sent, since a long report's opening
+says what it is about.
+
+**The name does not change as the topic drifts.** The old rule preferred the
+latest request for exactly that reason. Renaming on every turn would cost a
+model call each time, so the name stays fixed, and a conversation that changes
+subject is better started afresh with New chat. Older conversations, and any the
+model could not name, still fall back to their latest request.
+
+Whether the names are good is a matter for the evaluation set, not the tests.
+The tests check what is deterministic: one naming call per conversation, the
+list showing the name, and a failure leaving the answer intact.
+
+## 2026-12-09 — The last gaps before removing the terminal interface
+
+A feature-by-feature check of `oris-tui` against the web site found gaps, which
+were closed or deliberately dropped:
+
+- **Run now.** Each job on the Runs page can be started by hand, as
+  `/schedule run` does. It runs in the background in the web server, so leaving
+  the page does not stop it, and a second press while it runs is refused.
+- **Threat Intel and Podcasts options.** The `/threat` words `enrich`, `ref` and
+  `report`, and the `/podcasts` words `list` and `summarize_prev`, became
+  choices on the page. They add the same words to the request, so the graph's
+  own parsing still decides.
+- **Message history.** Up and down in the message box bring back earlier
+  messages, as the terminal interface's prompt did.
+- **Phoenix.** Each traced run links to Phoenix's own view of it, through
+  Phoenix 19.6's `/redirects/traces/<id>` route. Phoenix only accepts
+  connections from the ORIS machine, on purpose, because it has no login. So
+  the link says it opens there and nowhere else, rather than exposing Phoenix to
+  the network.
+- **Dropped on purpose:** exporting activity and evidence to files, because
+  anything on a web page can be copied, and a readable view of podcast
+  transcripts, which is only needed for troubleshooting. Opening any stored
+  evidence report by ID went to the plan as not urgent.
+
+Two bugs surfaced while checking. The site's files were sent with no caching
+rule, so browsers kept an old menu for days after an update and showed a link to
+the removed Status page. They are now sent with `Cache-Control: no-cache`.
+Separately, the Community tick boxes showed in every mode, because the row's own
+display rule overrode the hidden attribute. A shared rule now makes hidden win.
+
 ## 2026-12-09 — The web chat uses the router and the specialists
 
 Until now the web chat sent every message as plain chat. It skipped the router,

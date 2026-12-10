@@ -50,14 +50,13 @@ def list_sessions(checkpoint_database_path: Path) -> list[SessionSummary]:
             latest = saver.get_tuple({"configurable": {"thread_id": thread_id}})
             if latest is None:
                 continue
-            messages = (latest.checkpoint.get("channel_values") or {}).get(
-                "messages"
-            ) or []
+            values = latest.checkpoint.get("channel_values") or {}
+            messages = values.get("messages") or []
             requests = [m for m in messages if isinstance(m, HumanMessage)]
             summaries.append(
                 SessionSummary(
                     thread_id=thread_id,
-                    title=_title(requests),
+                    title=_title(values.get("title"), requests),
                     turns=len(requests),
                     last_active=_timestamp(latest.checkpoint.get("ts")),
                 )
@@ -109,17 +108,20 @@ def delete_session(checkpoint_database_path: Path, thread_id: str) -> None:
         saver.delete_thread(thread_id)
 
 
-def _title(requests: list[HumanMessage]) -> str:
-    """Name a session by its most recent request.
+def _title(given: object, requests: list[HumanMessage]) -> str:
+    """Name a session by the name the model gave it, or its latest request.
 
-    The first request ages badly: a long-running session keeps working on new
-    things, and a name from three days ago sitting beside a timestamp from ten
-    minutes ago reads as someone else's data. The latest request agrees with the
-    time shown next to it.
+    The model names a conversation once, after its first answer. A conversation
+    from before that, or one the model could not name, falls back to its most
+    recent request. The latest is used rather than the first because the first
+    ages badly: a long-running session keeps working on new things.
     """
-    if not requests:
+    if isinstance(given, str) and given:
+        text = given
+    elif not requests:
         return "(empty)"
-    text = " ".join(str(requests[-1].content).split())
+    else:
+        text = " ".join(str(requests[-1].content).split())
     return text[: MAX_TITLE_LENGTH - 1] + "…" if len(text) > MAX_TITLE_LENGTH else text
 
 

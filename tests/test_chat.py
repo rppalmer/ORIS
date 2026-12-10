@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import UTC, date, datetime
+from typing import Any
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -11,6 +12,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from oris.chat import (
+    CONVERSATION_TITLE_SYSTEM_PROMPT,
     LazyMCPSpecialist,
     RoutingDecision,
     create_oris_graph,
@@ -20,6 +22,15 @@ from oris.chat import (
 from oris.knowledge import KnowledgeDocument
 from oris.search import WebSearchRequest, WebSearchResult
 from oris.web_research import CitedAnswer
+
+
+def _answer_calls(model: Mock) -> list[Any]:
+    """The model's calls other than naming the conversation after its first turn."""
+    return [
+        call
+        for call in model.invoke.call_args_list
+        if call.args[0][0].content != CONVERSATION_TITLE_SYSTEM_PROMPT
+    ]
 
 
 def test_oris_chats_without_web_research_by_default() -> None:
@@ -37,7 +48,7 @@ def test_oris_chats_without_web_research_by_default() -> None:
 
     result = graph.invoke({"messages": [HumanMessage(content="Hello")]})
 
-    messages = model.invoke.call_args.args[0]
+    messages = _answer_calls(model)[-1].args[0]
     assert messages[-1].content == "Hello"
     assert result["messages"][-1].content == "A direct response."
     web_research_graph.ainvoke.assert_not_called()
@@ -80,7 +91,7 @@ def test_oris_delegates_explicit_research_to_web_research() -> None:
 
     web_research_graph.ainvoke.assert_called_once_with({"query": "What is LangGraph?"})
     local_knowledge_graph.invoke.assert_not_called()
-    model.invoke.assert_not_called()
+    assert _answer_calls(model) == []
     request = result["messages"][0]
     assert isinstance(request, HumanMessage)
     assert request.content == "What is LangGraph?"
@@ -129,7 +140,7 @@ def test_oris_delegates_explicit_local_knowledge_request() -> None:
         {"query": "What did we decide about scheduling?"}
     )
     web_research_graph.ainvoke.assert_not_called()
-    model.invoke.assert_not_called()
+    assert _answer_calls(model) == []
     response = result["messages"][-1]
     assert isinstance(response, AIMessage)
     assert "We chose schedules.toml with APScheduler [1]." in response.content
@@ -169,7 +180,7 @@ def test_oris_delegates_explicit_community_research() -> None:
     community_research_graph.ainvoke.assert_awaited_once_with({"topic": "LangGraph"})
     web_research_graph.ainvoke.assert_not_called()
     local_knowledge_graph.invoke.assert_not_called()
-    model.invoke.assert_not_called()
+    assert _answer_calls(model) == []
     response = result["messages"][-1]
     assert response.content == (
         "LangGraph is being discussed for agent workflows.\n\n"
@@ -346,7 +357,7 @@ def test_oris_closes_a_router_failure() -> None:
     assert result["request_succeeded"] is False
     assert result["request_error"] == "Request routing failed: router unavailable"
     assert result["messages"] == []
-    model.invoke.assert_not_called()
+    assert _answer_calls(model) == []
 
 
 def test_oris_reports_a_missing_human_message_as_a_closed_request() -> None:
@@ -369,7 +380,7 @@ def test_oris_reports_a_missing_human_message_as_a_closed_request() -> None:
     )
     web_research_graph.ainvoke.assert_not_called()
     local_knowledge_graph.invoke.assert_not_called()
-    model.invoke.assert_not_called()
+    assert _answer_calls(model) == []
 
 
 def test_oris_restores_conversation_after_restart(tmp_path) -> None:
@@ -409,7 +420,7 @@ def test_oris_restores_conversation_after_restart(tmp_path) -> None:
             durability="sync",
         )
 
-    restored_messages = second_model.invoke.call_args.args[0]
+    restored_messages = _answer_calls(second_model)[-1].args[0]
     assert isinstance(restored_messages[0], SystemMessage)
     assert [message.content for message in restored_messages[1:]] == [
         "What is your name?",
@@ -468,7 +479,7 @@ def test_oris_closes_a_failed_turn_before_the_next_request(
     assert failed_result["request_succeeded"] is False
     assert failed_result["request_error"] == "Web Research failed: model unavailable"
     assert failed_result["messages"] == []
-    messages = direct_chat_model.invoke.call_args.args[0]
+    messages = _answer_calls(direct_chat_model)[-1].args[0]
     assert isinstance(messages[0], SystemMessage)
     # Without today's date, direct chat answers as of its training cutoff and
     # has no way to know that it is doing so.
@@ -532,7 +543,7 @@ def test_oris_delegates_explicit_threat_intel_request() -> None:
     threat_intel_graph.ainvoke.assert_awaited_once_with(
         {"request": "45.83.192.4", "thread_id": "5a1c-conversation"}
     )
-    model.invoke.assert_not_called()
+    assert _answer_calls(model) == []
     assert result["messages"][-1].content == (
         "VirusTotal reports 3 detections.\n\n"
         "Indicators examined:\n- 45.83.192.4\n\n"
@@ -583,7 +594,7 @@ def test_oris_bounds_the_history_sent_to_the_model() -> None:
 
     graph.invoke({"messages": history, "mode": "chat"})
 
-    sent_messages = model.invoke.call_args.args[0]
+    sent_messages = _answer_calls(model)[-1].args[0]
     assert isinstance(sent_messages[0], SystemMessage)
     assert len(sent_messages) < len(history)
     assert sent_messages[-1].content == "latest question"
@@ -600,7 +611,7 @@ def test_oris_keeps_a_request_larger_than_the_history_budget() -> None:
         {"messages": [HumanMessage(content=oversized_request)], "mode": "chat"}
     )
 
-    sent_messages = model.invoke.call_args.args[0]
+    sent_messages = _answer_calls(model)[-1].args[0]
     assert isinstance(sent_messages[0], SystemMessage)
     assert [message.content for message in sent_messages[1:]] == [oversized_request]
 
@@ -718,7 +729,7 @@ def test_oris_async_checkpointer_restores_community_session(
             )
         return [
             message.content
-            for message in second_model.invoke.call_args.args[0]
+            for message in _answer_calls(second_model)[-1].args[0]
             if not isinstance(message, SystemMessage)
         ]
 

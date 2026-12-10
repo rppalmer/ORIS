@@ -56,6 +56,11 @@ from oris.observability import (
     system_prompts_for_trace,
 )
 from oris.scheduled_run_history import DEFAULT_ROOT, ScheduledRun, ScheduledRunHistory
+from oris.scheduled_runs import (
+    ScheduledRunRecordBase,
+    UnknownScheduledJob,
+    run_job_by_id_async,
+)
 from oris.schedules import (
     DEFAULT_SCHEDULE_FILE,
     job_next_run,
@@ -203,6 +208,7 @@ def create_app(
     runs: ScheduledRunHistory = _RECORDED_RUNS,
     schedule_file: Path = DEFAULT_SCHEDULE_FILE,
     services: dict[str, LaunchAgentPaths] | None = None,
+    run_job: Callable[[str], Awaitable[ScheduledRunRecordBase]] | None = None,
 ) -> Starlette:
     """Build the site around one compiled graph and its conversation store.
 
@@ -212,6 +218,11 @@ def create_app(
     threatsyft: dict[str, BaseTool] | None = None
     research: BaseTool | None = None
     feeds: BaseTool | None = None
+    if run_job is None:
+
+        def run_job(job_id: str) -> Awaitable[ScheduledRunRecordBase]:
+            return run_job_by_id_async(job_id, schedule_file=schedule_file)
+
     if services is None:
         services = {
             name: LaunchAgentPaths.from_project_root(_PROJECT_ROOT, name)
@@ -380,6 +391,34 @@ def create_app(
             }
         )
 
+    # Jobs started from this page, so the same one is not started twice at once.
+    jobs_running: dict[str, asyncio.Task[ScheduledRunRecordBase]] = {}
+
+    async def run_now(request: Request) -> JSONResponse:
+        job_id = request.path_params["job_id"]
+        if job_id in jobs_running:
+            return JSONResponse(
+                {"error": f"{job_id} is already running."}, status_code=409
+            )
+        job = asyncio.create_task(run_job(job_id))
+        jobs_running[job_id] = job
+        job.add_done_callback(lambda _: jobs_running.pop(job_id, None))
+        try:
+            # Shielded so that leaving the page does not stop the job: it
+            # finishes and records itself, the same as a scheduled run.
+            record = await asyncio.shield(job)
+        except UnknownScheduledJob as error:
+            return JSONResponse({"error": str(error)}, status_code=404)
+        except Exception as error:  # noqa: BLE001 - a failed job is not a crash
+            return JSONResponse({"error": f"{job_id} failed: {error}"}, status_code=502)
+        return JSONResponse(
+            {
+                "run_id": str(record.run_id),
+                "status": record.status,
+                "error": record.error,
+            }
+        )
+
     async def search(request: Request) -> JSONResponse:
         nonlocal research
         try:
@@ -538,6 +577,7 @@ def create_app(
             Route("/runs/{run_id}", _file(RUNS_PAGE, "text/html")),
             Route("/api/runs", run_list),
             Route("/api/runs/{run_id}", run_detail),
+            Route("/api/jobs/{job_id}/run", run_now, methods=["POST"]),
             Route("/api/tools/{tool}", look_up, methods=["POST"]),
             Route("/search", _file(SEARCH_PAGE, "text/html")),
             Route("/api/search", search, methods=["POST"]),

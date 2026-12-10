@@ -76,7 +76,8 @@ of every saved conversation that can open or delete one, and a tools
 page that looks up indicators, CVEs and threat actors through ThreatSyft without
 involving the model, a search page over Hacker News, X, arXiv and GitHub through
 Net-Razor, also without the model, a troubleshooting page showing service and
-ThreatSyft status and what each traced run did, and a read-only page of scheduled jobs, past runs and their reports. The
+ThreatSyft status and what each traced run did, and a page of scheduled jobs, past runs and their reports, with a button to
+run a job now. The
 terminal interface stays until a decision is made to remove it.
 
 Local Phoenix tracing, the project-owned APScheduler runtime, and scheduled run

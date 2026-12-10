@@ -25,6 +25,7 @@ from oris.chat import RoutingDecision, create_oris_graph
 from oris.knowledge import KnowledgeRepository
 from oris.launch_agent import SERVICES, LaunchAgentPaths
 from oris.scheduled_run_history import ScheduledRunHistory
+from oris.scheduled_runs import ScheduledRunRecordBase
 from oris.threat_reports import ThreatReportStore
 from oris.web import create_app
 
@@ -763,6 +764,38 @@ def _many_runs(tmp_path: Path, count: int, job: str = "news", start: int = 0) ->
             started.strftime("%Y-%m-%dT%H:%M:%SZ"),
             f"run-{number}",
         )
+
+
+def test_run_now_runs_the_job_once_and_says_how_it_ended(tmp_path: Path) -> None:
+    """A second press while the job is still running does not start another."""
+    started: list[str] = []
+    release = asyncio.Event()
+
+    async def run_job(job_id: str) -> ScheduledRunRecordBase:
+        started.append(job_id)
+        await release.wait()
+        return ScheduledRunRecordBase(
+            job_id=job_id,
+            run_id=uuid4(),
+            started_at=datetime.now(UTC),
+            status="failed",
+            error="provider offline",
+        )
+
+    async def visit(client: httpx.AsyncClient) -> tuple[Any, int]:
+        first = asyncio.create_task(client.post("/api/jobs/daily-brief/run"))
+        while not started:
+            await asyncio.sleep(0.01)
+        again = await client.post("/api/jobs/daily-brief/run")
+        release.set()
+        return (await first).json(), again.status_code
+
+    outcome, again = _visit(tmp_path, _model("unused"), visit, run_job=run_job)
+
+    assert started == ["daily-brief"]
+    assert again == 409
+    assert outcome["status"] == "failed"
+    assert outcome["error"] == "provider offline"
 
 
 def test_older_runs_can_be_reached_a_page_at_a_time(tmp_path: Path) -> None:

@@ -55,6 +55,7 @@
     <h2>Jobs</h2>
     <p id="schedule-error" class="bad" hidden></p>
     <div class="scroll"><table class="data-table" id="jobs"></table></div>
+    <p id="run-note" class="note" role="status" hidden></p>
     <div class="runs-heading">
       <h2>Recent runs</h2>
       <div class="controls">
@@ -103,6 +104,8 @@
   const runLabel = (status) => status.replaceAll("_", " ");
 
   function heading(table, labels) {
+    // Emptied first, because the list is drawn again after a job is run.
+    table.replaceChildren();
     const row = table.createTHead().insertRow();
     for (const label of labels) row.append(element("th", label));
     return table.createTBody();
@@ -114,13 +117,17 @@
   }
 
   function showJobs(jobs) {
-    const body = heading(document.querySelector("#jobs"), ["Job", "Task", "Schedule", "Next run"]);
+    const body = heading(document.querySelector("#jobs"), ["Job", "Task", "Schedule", "Next run", ""]);
     for (const job of jobs) {
       const row = body.insertRow();
       if (job.problem) row.className = "bad";
       for (const text of [job.id, runLabel(job.task), job.cron, nextRun(job)]) {
         row.insertCell().textContent = text;
       }
+      const start = element("button", "Run now");
+      start.type = "button";
+      start.addEventListener("click", () => runNow(job.id, start));
+      row.insertCell().append(start);
     }
   }
 
@@ -154,13 +161,14 @@
   }
 
   function fillSelect(select, options, chosen, onChoose) {
+    select.replaceChildren();
     for (const [value, label] of options) {
       const option = element("option", label);
       option.value = value;
       option.selected = value === chosen;
       select.append(option);
     }
-    select.addEventListener("change", () => onChoose(select.value));
+    select.onchange = () => onChoose(select.value);
   }
 
   function showControls(body) {
@@ -230,6 +238,32 @@
     if (html !== null) report.innerHTML = html;
     else if (!run.error) report.textContent = "This run kept no report.";
     document.querySelector("#detail").hidden = false;
+  }
+
+  // A job runs as long as it takes, often minutes. Leaving the page does not
+  // stop it; it appears under Recent runs when it finishes.
+  async function runNow(jobId, button) {
+    const note = document.querySelector("#run-note");
+    button.disabled = true;
+    button.textContent = "Running…";
+    note.className = "note";
+    note.textContent = `${jobId} is running. You can leave this page; it carries on.`;
+    note.hidden = false;
+    const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/run`, { method: "POST" })
+      .catch(() => null);
+    const body = await response?.json().catch(() => ({}));
+    if (!response?.ok) {
+      note.className = "note bad";
+      note.textContent = body?.error || "Could not reach ORIS.";
+    } else {
+      note.className = body.status === "succeeded" ? "note" : "note bad";
+      note.textContent = body.error
+        ? `${jobId} ${body.status}: ${body.error}`
+        : `${jobId} ${body.status}.`;
+    }
+    button.disabled = false;
+    button.textContent = "Run now";
+    load();
   }
 
   async function load() {

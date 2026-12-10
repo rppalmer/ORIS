@@ -486,8 +486,15 @@ the GitHub and All choices report an error.
 newest first. Choose 20, 50 or 100 runs per page, step through older pages, or
 narrow the list to one job. A failed run shows its reason, and opening a run shows
 its report. The filter and page are kept in the address, so returning from a
-report lands in the same place. The page is read-only and cannot start a
-job. It shows the history of the machine serving the site, and it reads
+report lands in the same place.
+
+**Run now** beside a job starts it straight away, the same as `/schedule run
+<job>`. A job can take minutes and calls live providers. Leaving the page does
+not stop it, and it appears in the history when it finishes. Pressing **Run now**
+again while that job is still running does nothing. The job runs inside the web
+server, not the scheduler, so it does not wait for the scheduler or stop it.
+
+The page shows the history of the machine serving the site, and it reads
 `schedules.toml` and `artifacts/scheduled` from the folder the site was started
 in, so start `oris-web` from the project folder.
 

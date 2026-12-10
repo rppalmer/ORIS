@@ -209,6 +209,7 @@ def create_app(
     schedule_file: Path = DEFAULT_SCHEDULE_FILE,
     services: dict[str, LaunchAgentPaths] | None = None,
     run_job: Callable[[str], Awaitable[ScheduledRunRecordBase]] | None = None,
+    phoenix_url: str = "",
 ) -> Starlette:
     """Build the site around one compiled graph and its conversation store.
 
@@ -493,6 +494,9 @@ def create_app(
                 "phoenix": {
                     "state": service_state(services["phoenix"]),
                     "newest_trace": newest.isoformat() if newest else None,
+                    # Phoenix listens only on the machine running ORIS, so the
+                    # page says its links open there and nowhere else.
+                    "address": phoenix_url,
                 },
             }
         )
@@ -632,6 +636,7 @@ async def _serve() -> None:
             knowledge_repository,
             threat_report_store,
             settings.trace_database_path,
+            phoenix_url=settings.phoenix_url,
         )
         await uvicorn.Server(uvicorn.Config(app, host=HOST, port=PORT)).serve()
 

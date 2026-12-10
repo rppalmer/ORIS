@@ -524,6 +524,9 @@ in, so start `oris-web` from the project folder.
   Catch-up store evidence. The prompt shown is the one that reached the model,
   after every substitution. ThreatSyft lookups made from the Tools page are
   traced too, but are not listed, because they are not conversation turns.
+  Under a run's steps, **Open this run in Phoenix** opens Phoenix's own view of
+  it. Phoenix only accepts connections from the machine running ORIS, so the
+  link only works in a browser on that machine.
 
 Activity reads Phoenix's database directly and read-only, so it works even when
 Phoenix is stopped, as long as tracing has been on at some point.

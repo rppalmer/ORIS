@@ -145,6 +145,7 @@
     try {
       const response = await fetch("/api/services");
       const { scheduler, phoenix } = await response.json();
+      phoenixAddress = phoenix.address;
       const job = scheduler.next_job;
       card("scheduler", STATES[scheduler.state],
         job ? `Next: ${job.id}, ${moment(job.next_run)}` : "No enabled job is due.",
@@ -273,6 +274,7 @@
   let selected = null;
   let steps = null;
   let tab = "steps";
+  let phoenixAddress = "";
 
   async function loadConversations() {
     const response = await fetch("/api/conversations").catch(() => null);
@@ -359,8 +361,19 @@
     show();
   }
 
+  // Phoenix's own view of the run, opened by its trace ID. Phoenix listens only
+  // on the machine running ORIS, so the link works only in a browser there.
+  function phoenixLink() {
+    const note = element("p", undefined, "note");
+    const link = element("a", "Open this run in Phoenix");
+    link.href = `${phoenixAddress}/redirects/traces/${encodeURIComponent(selected.trace_id)}`;
+    note.append(link, " · opens only in a browser on the ORIS machine");
+    return note;
+  }
+
   function showSteps() {
-    if (!steps.steps.length) return [element("p", "No steps recorded for this run.", "muted")];
+    const extra = phoenixAddress ? [phoenixLink()] : [];
+    if (!steps.steps.length) return [element("p", "No steps recorded for this run.", "muted"), ...extra];
     const header = element("div", undefined, "step muted");
     header.append(element("span", "Step", "what"), element("span", "Time", "figure"), element("span", "Tokens", "figure"));
     return [header, ...steps.steps.map((step) => {
@@ -375,7 +388,7 @@
         element("span", step.prompt_tokens ? step.prompt_tokens.toLocaleString() : "—", "figure"),
       );
       return line;
-    })];
+    }), ...extra];
   }
 
   function showPrompts() {

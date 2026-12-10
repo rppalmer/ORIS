@@ -1111,9 +1111,11 @@ def test_services_report_their_state_and_what_is_next(tmp_path: Path) -> None:
         started_at=datetime(2026, 12, 1, tzinfo=UTC),
     )
 
-    answer = _get(tmp_path, "/api/services", _runs_site(tmp_path)).json()
+    site = _runs_site(tmp_path) | {"phoenix_url": "http://127.0.0.1:6006"}
+    answer = _get(tmp_path, "/api/services", site).json()
 
     assert answer["scheduler"]["state"] == "not installed"
     assert answer["scheduler"]["next_job"]["id"] == "good-job"
     assert answer["phoenix"]["state"] == "not installed"
     assert answer["phoenix"]["newest_trace"].startswith("2026-12-01")
+    assert answer["phoenix"]["address"] == "http://127.0.0.1:6006"

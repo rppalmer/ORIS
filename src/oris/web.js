@@ -4,8 +4,8 @@
     ["Chat", "/"],
     ["Tools", "/tools"],
     ["Search", "/search"],
-    ["Status", "/status"],
     ["Runs", "/runs"],
+    ["Troubleshooting", "/troubleshooting"],
   ];
   const path = location.pathname;
   const inChat = path.startsWith("/chat/");

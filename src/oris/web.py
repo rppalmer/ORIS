@@ -7,11 +7,12 @@ The site is being built one feature at a time. Chat is plain chat with the
 model, through the same graph the other interfaces use, so the system prompt,
 history limits, tracing and saved conversations all come from there. Beside it
 is the list of every saved conversation, from any interface, where one can be
-opened again or deleted. Tools looks
-up an indicator, CVE or threat actor with ThreatSyft and shows what came back,
-with no model involved. Status says whether ThreatSyft is ready to do that. Runs
-shows the scheduled jobs, what they did, and the reports they wrote. Search looks
-through Hacker News, X, arXiv and GitHub with Net-Razor, also with no model.
+opened again or deleted. Tools looks up an indicator, CVE or threat actor with
+ThreatSyft and shows what came back, with no model involved. Runs shows the
+scheduled jobs, what they did, and the reports they wrote. Search looks through
+Hacker News, X, arXiv and GitHub with Net-Razor, also with no model.
+Troubleshooting says whether the services and ThreatSyft are working, and shows
+what each traced run did, from the traces Phoenix collected.
 """
 
 import asyncio
@@ -35,7 +36,15 @@ from starlette.routing import Route
 
 from oris.config import load_settings
 from oris.knowledge import KnowledgeRepository
+from oris.launch_agent import SERVICES, LaunchAgentPaths, service_state
 from oris.net_razor import call_net_razor_tool
+from oris.observability import (
+    match_evidence,
+    newest_trace_at,
+    recent_traces,
+    spans_for_trace,
+    system_prompts_for_trace,
+)
 from oris.scheduled_run_history import DEFAULT_ROOT, ScheduledRun, ScheduledRunHistory
 from oris.schedules import (
     DEFAULT_SCHEDULE_FILE,
@@ -50,7 +59,7 @@ HOST = "0.0.0.0"
 PORT = 8420
 CHAT_PAGE = Path(__file__).with_name("web_chat.html")
 TOOLS_PAGE = Path(__file__).with_name("web_tools.html")
-STATUS_PAGE = Path(__file__).with_name("web_status.html")
+TROUBLESHOOTING_PAGE = Path(__file__).with_name("web_troubleshooting.html")
 RUNS_PAGE = Path(__file__).with_name("web_runs.html")
 SEARCH_PAGE = Path(__file__).with_name("web_search.html")
 STYLES = Path(__file__).with_name("web.css")
@@ -60,6 +69,13 @@ LOOKUP_TOOLS = frozenset({"enrich", "lookup"})
 _RECORDED_RUNS = ScheduledRunHistory(DEFAULT_ROOT)
 PAGE_SIZES = (20, 50, 100)
 """How many runs one page of the Runs list can show."""
+TRACE_LIMIT = 50
+"""How many traced runs the Troubleshooting page lists."""
+REPORT_LIMIT = 200
+"""How many stored evidence reports are searched for a run's evidence."""
+# The checkout this module was installed from, where `orisctl` installed the
+# services from. Only each service's label and installed file are read here.
+_PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 # Answers can carry text from the open web, and the page inserts this output as
 # HTML, so raw HTML stays off. Images stay off as well: a browser fetches one the
@@ -155,8 +171,10 @@ def create_app(
     load_search: Callable[[], Awaitable[BaseTool]],
     knowledge: KnowledgeRepository,
     evidence: ThreatReportStore,
+    trace_database_path: Path,
     runs: ScheduledRunHistory = _RECORDED_RUNS,
     schedule_file: Path = DEFAULT_SCHEDULE_FILE,
+    services: dict[str, LaunchAgentPaths] | None = None,
 ) -> Starlette:
     """Build the site around one compiled graph and its conversation store.
 
@@ -165,6 +183,11 @@ def create_app(
     """
     threatsyft: dict[str, BaseTool] | None = None
     research: BaseTool | None = None
+    if services is None:
+        services = {
+            name: LaunchAgentPaths.from_project_root(_PROJECT_ROOT, name)
+            for name in SERVICES
+        }
 
     def new_conversation(_request: Request) -> RedirectResponse:
         # The server picks the ID because browsers only offer random UUIDs on
@@ -312,14 +335,104 @@ def create_app(
             }
         )
 
+    def service_list(_request: Request) -> JSONResponse:
+        upcoming = [
+            job
+            for job in _schedule(schedule_file)["jobs"]
+            if job["enabled"] and job["next_run"]
+        ]
+        newest = newest_trace_at(trace_database_path)
+        return JSONResponse(
+            {
+                "scheduler": {
+                    "state": service_state(services["scheduler"]),
+                    "next_job": min(upcoming, key=lambda job: job["next_run"])
+                    if upcoming
+                    else None,
+                },
+                "phoenix": {
+                    "state": service_state(services["phoenix"]),
+                    "newest_trace": newest.isoformat() if newest else None,
+                },
+            }
+        )
+
+    def activity(request: Request) -> JSONResponse:
+        traces = recent_traces(
+            trace_database_path,
+            TRACE_LIMIT,
+            thread_id=request.query_params.get("conversation") or None,
+        )
+        matched = match_evidence(traces, evidence.recent(REPORT_LIMIT))
+        newest = newest_trace_at(trace_database_path)
+        return JSONResponse(
+            {
+                "runs": [
+                    {
+                        "trace_id": trace.trace_id,
+                        "started_at": trace.started_at.isoformat(),
+                        "request": trace.request,
+                        "mode": trace.mode,
+                        "conversation": trace.thread_id,
+                        "elapsed_seconds": trace.elapsed_seconds,
+                        "prompt_tokens": trace.prompt_tokens,
+                        "failed": trace.failed,
+                        "evidence_id": matched.get(trace.trace_id),
+                    }
+                    for trace in traces
+                ],
+                "newest": newest.isoformat() if newest else None,
+            }
+        )
+
+    def run_steps(request: Request) -> JSONResponse:
+        trace_id = request.path_params["trace_id"]
+        return JSONResponse(
+            {
+                "steps": [
+                    {
+                        "name": span.name,
+                        "kind": span.kind,
+                        "depth": span.depth,
+                        "elapsed_seconds": span.elapsed_seconds,
+                        "prompt_tokens": span.prompt_tokens,
+                        "failed": span.status.upper() == "ERROR",
+                    }
+                    for span in spans_for_trace(trace_database_path, trace_id)
+                ],
+                "prompts": [
+                    {"step": prompt.span_name, "content": prompt.content}
+                    for prompt in system_prompts_for_trace(
+                        trace_database_path, trace_id
+                    )
+                ],
+            }
+        )
+
+    def evidence_report(request: Request) -> JSONResponse:
+        document = evidence.load(request.path_params["report_id"])
+        if document is None:
+            return JSONResponse(
+                {
+                    "error": "That evidence is no longer stored. Reports are "
+                    f"kept {evidence.retention_days} days."
+                },
+                status_code=404,
+            )
+        return JSONResponse(document)
+
     return Starlette(
         routes=[
             Route("/", new_conversation),
             Route("/web.css", _file(STYLES, "text/css")),
             Route("/web.js", _file(NAVIGATION, "text/javascript")),
             Route("/tools", _file(TOOLS_PAGE, "text/html")),
-            Route("/status", _file(STATUS_PAGE, "text/html")),
+            Route("/troubleshooting", _file(TROUBLESHOOTING_PAGE, "text/html")),
             Route("/api/status", status),
+            Route("/api/services", service_list),
+            Route("/api/activity", activity),
+            Route("/api/activity/{trace_id}", run_steps),
+            Route("/api/evidence/{report_id}", evidence_report),
             Route("/runs", _file(RUNS_PAGE, "text/html")),
             Route("/runs/{run_id}", _file(RUNS_PAGE, "text/html")),
             Route("/api/runs", run_list),
@@ -369,6 +482,7 @@ async def _serve() -> None:
             load_research_tool,
             knowledge_repository,
             threat_report_store,
+            settings.trace_database_path,
         )
         await uvicorn.Server(uvicorn.Config(app, host=HOST, port=PORT)).serve()
 

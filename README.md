@@ -94,7 +94,7 @@ history and knowledge index are live.
 | `LOCAL_TRACING_ENABLED` | Set to `true` only when local Phoenix tracing is wanted |
 | `LANGSMITH_TRACING` | Must stay `false`; a true value is rejected at startup |
 | `PHOENIX_COLLECTOR_ENDPOINT` | Where traces are sent; the Phoenix UI address is derived from it (default `http://127.0.0.1:6006/v1/traces`) |
-| `PHOENIX_WORKING_DIR` | Where Phoenix keeps its data; the terminal interface reads its traces from here (default `~/.oris/traces/phoenix`) |
+| `PHOENIX_WORKING_DIR` | Where Phoenix keeps its data; the terminal interface and the web site's Troubleshooting page read traces from here (default `~/.oris/traces/phoenix`) |
 | `ORIS_CHECKPOINT_DB_PATH` | Conversation state (default `~/.oris/data/checkpoints.sqlite`) |
 | `ORIS_KNOWLEDGE_DB_PATH` | The `/recall` archive (default `~/.oris/data/knowledge.sqlite`) |
 | `ORIS_THREAT_REPORT_DIR` | Stored Threat Intel evidence (default `~/.oris/artifacts/threat`) |
@@ -254,7 +254,8 @@ re-clone and is the same data whatever directory ORIS was started in:
 - `~/.oris/artifacts/exports/` contains activity exported from the terminal
   interface.
 - `~/.oris/traces/phoenix/` contains local Phoenix data when tracing is enabled.
-  The terminal interface reads `phoenix.db` from here, read-only.
+  The terminal interface and the web site read `phoenix.db` from here,
+  read-only.
 
 Two directories stay in the checkout, because they belong to the project rather
 than to you and are read alongside `schedules.toml` and `evaluations/`:
@@ -453,11 +454,6 @@ be configured, as it is for `/community`; if it is not, the page says so and cha
 still works. GitHub search needs a current version of Net-Razor, and without one
 the GitHub and All choices report an error.
 
-**Status** shows which ThreatSyft providers have their API keys, and when each
-local catalog was downloaded along with the command that refreshes it. It only
-reads local configuration, so it contacts no provider and spends no credits. Key
-values never appear, only whether each key is set.
-
 **Runs** lists the scheduled jobs with when each next runs, then the run history,
 newest first. Choose 20, 50 or 100 runs per page, step through older pages, or
 narrow the list to one job. A failed run shows its reason, and opening a run shows
@@ -466,6 +462,29 @@ report lands in the same place. The page is read-only and cannot start a
 job. It shows the history of the machine serving the site, and it reads
 `schedules.toml` and `artifacts/scheduled` from the folder the site was started
 in, so start `oris-web` from the project folder.
+
+**Troubleshooting** is for checking that ORIS is working and seeing what it did.
+
+- **Services** shows whether the scheduler and Phoenix are running, when the
+  next scheduled job is due, and when Phoenix last recorded a trace. A trace
+  that is days old while Phoenix says it is running means tracing has stopped
+  somewhere. The page only shows status. Restarting a service is done with
+  `orisctl`, as described under [Scheduled jobs](#scheduled-jobs).
+- **ThreatSyft** shows how many providers are ready and how many local
+  catalogs are downloaded. The details list which API keys are missing, when
+  each catalog was downloaded, and the command that refreshes it. This only
+  reads local configuration, so it contacts no provider and spends no credits.
+  Key values never appear, only whether each key is set.
+- **Activity** lists the last 50 runs from the traces Phoenix collected,
+  newest first, optionally narrowed to one conversation. Choose a run to see
+  its steps with their time and tokens, the system prompt each model call was
+  given, and any evidence the run stored. Only Threat Intel and Podcast
+  Catch-up store evidence. The prompt shown is the one that reached the model,
+  after every substitution. ThreatSyft lookups made from the Tools page are
+  traced too, but are not listed, because they are not conversation turns.
+
+Activity reads Phoenix's database directly and read-only, so it works even when
+Phoenix is stopped, as long as tracing has been on at some point.
 
 ## Terminal interface
 

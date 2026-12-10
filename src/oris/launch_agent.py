@@ -201,6 +201,17 @@ def is_loaded(label: str) -> bool:
     return result.returncode == 0
 
 
+def service_state(paths: LaunchAgentPaths) -> str:
+    """Say whether a service is running, stopped, or was never installed.
+
+    Stopped and never installed are kept apart because the cure differs: one
+    starts, the other has to be installed first. Reading this needs no root.
+    """
+    if not paths.installed.is_file():
+        return "not installed"
+    return "running" if is_loaded(paths.label) else "stopped"
+
+
 def start(paths: LaunchAgentPaths) -> None:
     """Load an installed LaunchAgent if it is not already running."""
     require_root("Starting a LaunchDaemon")

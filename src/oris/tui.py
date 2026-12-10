@@ -72,6 +72,7 @@ from oris.observability import (
     Span,
     SystemPrompt,
     Trace,
+    match_evidence,
     newest_trace_at,
     recent_traces,
     spans_for_trace,
@@ -87,7 +88,7 @@ from oris.sessions import (
     set_active_session,
     start_new_session,
 )
-from oris.threat_reports import TIMESTAMP_RESOLUTION_SECONDS, ThreatReportStore
+from oris.threat_reports import ThreatReportStore
 
 TRACE_LIMIT = 50
 REPORT_LIMIT = 200
@@ -913,31 +914,10 @@ class OrisTui(App):
         )
 
     def _correlate_evidence(self, traces: list[Trace]) -> dict[str, str]:
-        """Match stored evidence to the run that produced it.
-
-        A report names the conversation it was collected for but not the
-        individual turn, so the conversation narrows the candidates and the
-        time picks the turn: a report is written during the run that fetched
-        it. Reports written before the conversation was recorded have none to
-        compare, so for them the time is all there is.
-        """
+        """Match stored evidence to the run that produced it."""
         if self.threat_report_store is None:
             return {}
-        reports = self.threat_report_store.recent(REPORT_LIMIT)
-        matched = {}
-        for trace in traces:
-            for report in reports:
-                if report.thread_id not in (None, trace.thread_id):
-                    continue
-                offset = (report.created_at - trace.started_at).total_seconds()
-                # A filename keeps whole seconds, so a report written a fraction
-                # of a second into a run dates from just before it started.
-                # Without that allowance the `e` key is silently not offered,
-                # which reads exactly like a run that stored nothing.
-                if -TIMESTAMP_RESOLUTION_SECONDS <= offset <= trace.elapsed_seconds:
-                    matched[trace.trace_id] = report.report_id
-                    break
-        return matched
+        return match_evidence(traces, self.threat_report_store.recent(REPORT_LIMIT))
 
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         """The detail pane follows the selected turn rather than standing still."""

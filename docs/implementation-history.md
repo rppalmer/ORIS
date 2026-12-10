@@ -8,6 +8,59 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-09 — A Troubleshooting page replaces the Status page
+
+The web site's Status page became Troubleshooting, the last link in the menu.
+It is the second of three features the site needs before the terminal
+interface can be removed. It brings over the terminal interface's Activity tab,
+without its keyboard-driven controls.
+
+**Services.** Four cards show the scheduler, Phoenix, ThreatSyft's providers and
+its local catalogs. The scheduler card names the next job due. The Phoenix card
+shows when the newest trace was recorded, because Phoenix running and tracing
+having stopped are different problems that both leave the activity list empty.
+The Status page's provider and catalog tables moved here unchanged, under a
+details heading, so nothing it showed was lost.
+
+**Status only, no restart buttons.** The scheduler and Phoenix are system
+services, so starting or stopping them needs root, and the site has no login.
+The page says which `orisctl` command to run instead. Reading a service's state
+needs no root, which was checked on a Mac before relying on it. A service that
+was never installed is reported as "not installed" rather than "stopped",
+because the fix differs. That check moved into the service module as
+`service_state`, since the web site now needs it too. The terminal interface
+keeps its own copy, because its tests patch it where it is, and it is being
+retired.
+
+**Activity.** The last 50 traced runs, newest first, with a menu to narrow the
+list to one conversation. The terminal interface toggles between "this session"
+and "all sessions", but the site has no single current conversation, so it uses
+a menu of conversations instead. Choosing a run shows three tabs: its steps
+with time and tokens, the system prompt each model call received, and the
+evidence it stored. The trace reader was already separate from the terminal
+interface and is reused as it was. Exporting activity to JSON was not carried
+over, because nothing showed it being used.
+
+**Matching evidence to a run moved out of the terminal interface.** It lived
+in the terminal interface's code. Copying it would have meant two versions of
+a rule that is easy to get subtly wrong. It is now `match_evidence` in the
+trace module, and both interfaces call it.
+
+**Tool calls are no longer listed as runs.** Trying the page against a real
+Phoenix database showed something the test data could not. Nine of the 29
+newest traces were ThreatSyft lookups made by the web site's Tools and Status
+pages. Each is traced on its own, with no request and no conversation, so it
+appeared as a blank row with one step. The trace module already defined the
+name of a graph run's top step and never used it. The list and the run count
+now include only graph runs. This also cleans up the terminal interface's
+Activity tab, which had shown the same blank rows since the web site launched.
+
+On that real database, the list took 21 ms and one run's steps took 2 ms.
+
+Three new web tests cover the list and its conversation filter, a run's steps,
+prompt and evidence, and the service cards. One trace test covers leaving out
+tool calls. With the evidence matching disabled, the list test fails.
+
 ## 2026-12-09 — The web chat lists saved conversations and can delete them
 
 The chat page now has a list of every saved conversation beside it, newest

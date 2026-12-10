@@ -20,6 +20,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from oris.threat_reports import TIMESTAMP_RESOLUTION_SECONDS, ThreatReport
+
 PROJECT_NAME = "oris"
 # One `graph.ainvoke` produces one trace whose root span LangGraph names itself.
 ROOT_SPAN_NAME = "LangGraph"
@@ -169,7 +171,7 @@ def newest_trace_at(database_path: Path) -> datetime | None:
 
 
 def trace_count(database_path: Path) -> int:
-    """Return how many runs the store holds, across every session."""
+    """Return how many graph runs the store holds, across every session."""
     with _connect(database_path) as con:
         if con is None:
             return 0
@@ -178,9 +180,11 @@ def trace_count(database_path: Path) -> int:
                 """
                 SELECT count(*) FROM traces t
                   JOIN projects p ON p.id = t.project_rowid
-                 WHERE p.name = ?
+                  JOIN spans root
+                    ON root.trace_rowid = t.id AND root.parent_id IS NULL
+                 WHERE p.name = ? AND root.name = ?
                 """,
-                (PROJECT_NAME,),
+                (PROJECT_NAME, ROOT_SPAN_NAME),
             ).fetchone()
         except sqlite3.Error:
             return 0
@@ -195,6 +199,10 @@ def recent_traces(
 ) -> list[Trace]:
     """Return the most recent ORIS runs, newest first.
 
+    Only graph runs count. The web site's Tools and Status pages call
+    ThreatSyft directly, and each of those calls is traced on its own, with no
+    request or conversation. Listed, they crowd out the conversation's turns.
+
     Passing a thread narrows the list to one conversation, which is what makes
     the activity view a companion to the chat rather than a separate report.
     """
@@ -206,9 +214,9 @@ def recent_traces(
                  WHERE s.trace_rowid = t.id) AS error_count
           FROM traces t
           JOIN projects p ON p.id = t.project_rowid
-          LEFT JOIN spans root
-                 ON root.trace_rowid = t.id AND root.parent_id IS NULL
-         WHERE p.name = ?
+          JOIN spans root
+            ON root.trace_rowid = t.id AND root.parent_id IS NULL
+         WHERE p.name = ? AND root.name = ?
          ORDER BY t.start_time DESC
          LIMIT ?
     """
@@ -220,7 +228,7 @@ def recent_traces(
             # attributes, so SQL cannot do the narrowing itself.
             rows = con.execute(
                 query,
-                (PROJECT_NAME, limit * 10 if thread_id else limit),
+                (PROJECT_NAME, ROOT_SPAN_NAME, limit * 10 if thread_id else limit),
             ).fetchall()
         except sqlite3.Error:
             # The schema belongs to Phoenix; an upgrade must not break the chat.
@@ -246,6 +254,31 @@ def recent_traces(
         if len(traces) == limit:
             break
     return traces
+
+
+def match_evidence(traces: list[Trace], reports: list[ThreatReport]) -> dict[str, str]:
+    """Match stored evidence to the run that produced it, by trace ID.
+
+    A report names the conversation it was collected for but not the
+    individual turn, so the conversation narrows the candidates and the time
+    picks the turn: a report is written during the run that fetched it.
+    Reports written before the conversation was recorded have none to compare,
+    so for them the time is all there is.
+    """
+    matched = {}
+    for trace in traces:
+        for report in reports:
+            if report.thread_id not in (None, trace.thread_id):
+                continue
+            offset = (report.created_at - trace.started_at).total_seconds()
+            # A filename keeps whole seconds, so a report written a fraction of
+            # a second into a run dates from just before it started. Without
+            # that allowance the evidence is silently not offered, which reads
+            # exactly like a run that stored nothing.
+            if -TIMESTAMP_RESOLUTION_SECONDS <= offset <= trace.elapsed_seconds:
+                matched[trace.trace_id] = report.report_id
+                break
+    return matched
 
 
 def spans_for_trace(database_path: Path, trace_id: str) -> list[Span]:

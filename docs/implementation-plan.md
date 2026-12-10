@@ -74,8 +74,8 @@ model, without specialists, slash commands or `/recall` archiving, beside a list
 of every saved conversation that can open or delete one, and a tools
 page that looks up indicators, CVEs and threat actors through ThreatSyft without
 involving the model, a search page over Hacker News, X, arXiv and GitHub through
-Net-Razor, also without the model, a status page showing whether ThreatSyft is
-ready, and a read-only page of scheduled jobs, past runs and their reports. The
+Net-Razor, also without the model, a troubleshooting page showing service and
+ThreatSyft status and what each traced run did, and a read-only page of scheduled jobs, past runs and their reports. The
 terminal interface stays until a decision is made to remove it.
 
 Local Phoenix tracing, the project-owned APScheduler runtime, and scheduled run
@@ -583,29 +583,6 @@ that has never successfully run would be scheduling a guess.
   are affected has not been checked, and neither has whether this is a LangGraph
   bug.
 
-- [ ] **A troubleshooting section on the web site.** One place for checking
-  what ORIS did and whether its parts are working. It holds:
-  - Past runs from the Phoenix traces: which steps ran, how long each took, and
-    how many tokens each used. This can be filtered to one conversation or
-    shown for all.
-  - The exact system prompt each model call in a run was given.
-  - The stored evidence behind a run.
-  - Whether the scheduler and Phoenix are running.
-  - ThreatSyft provider status and local catalog status. The current Status
-    page already shows these and moves into this section.
-
-  The section only shows service status. It has no start, stop or restart
-  buttons. The services are system daemons, so controlling them needs root,
-  and the site has no login. Restarting stays with `sudo orisctl` over SSH. The
-  terminal interface's own Phoenix start and restart keys likely fail for the
-  same reason, but this is unverified.
-
-  The ORIS site has to show the traces itself. Phoenix's own interface only
-  accepts connections from the machine it runs on. The code that reads Phoenix's
-  database is separate from the terminal interface and can be reused as it is.
-  Exporting activity to JSON is not carried over, since nothing shows it being
-  used.
-
 - [ ] **Specialists in the web chat, chosen by the router or a mode picker.**
   Today the web chat sends every message as plain chat, which skips the router.
   It should send ordinary messages through the router instead, as the command
@@ -642,9 +619,9 @@ that has never successfully run would be scheduling a guess.
   errors. Check LangGraph's documented way to stream progress to a browser
   before choosing how to send it.
 
-  This item and the troubleshooting section above are what stand between the
-  web site and removing the terminal interface. The session list was the first
-  of the three, done 2026-12-09.
+  This item is the last thing standing between the web site and removing the
+  terminal interface. The session list and the troubleshooting page, the other
+  two, were done on 2026-12-09.
 
 - [x] Add schedule management to the terminal interface. Done
   2026-09-05: `/schedule` lists the jobs in `schedules.toml` with the date and

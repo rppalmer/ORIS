@@ -9,6 +9,7 @@ from oris.observability import (
     recent_traces,
     spans_for_trace,
     system_prompts_for_trace,
+    trace_count,
 )
 
 FIRST = datetime(2026, 8, 12, 2, 4, 29, tzinfo=UTC)
@@ -70,6 +71,24 @@ def test_runs_come_back_newest_first_with_what_they_were_asked(tmp_path: Path) -
     assert round(first.elapsed_seconds, 1) == 19.5
     assert not first.failed
     assert traces[0].failed
+
+
+def test_a_direct_tool_call_is_not_listed_as_a_run(tmp_path: Path) -> None:
+    """The web site traces its ThreatSyft lookups too, but they are not turns."""
+    database_path = _store(tmp_path)
+    write_trace(
+        database_path,
+        trace_id="tool",
+        request="",
+        started_at=SECOND.replace(hour=4),
+        root_name="enrich",
+    )
+
+    assert [trace.trace_id for trace in recent_traces(database_path)] == [
+        "bbb",
+        "aaa",
+    ]
+    assert trace_count(database_path) == 2
 
 
 def test_started_at_is_timezone_aware_although_phoenix_stores_naive(

@@ -6,6 +6,7 @@ and an answer back out, so everything between those two points stays real.
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -16,10 +17,12 @@ import httpx
 from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool, tool
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+from phoenix_fixture import write_trace
 from test_scheduled_run_history import write_record
 
 from oris.chat import create_oris_graph
 from oris.knowledge import KnowledgeRepository
+from oris.launch_agent import SERVICES, LaunchAgentPaths
 from oris.scheduled_run_history import ScheduledRunHistory
 from oris.threat_reports import ThreatReportStore
 from oris.web import create_app
@@ -54,6 +57,18 @@ def _visit(
 ) -> Any:
     site.setdefault("knowledge", KnowledgeRepository(tmp_path / "knowledge.sqlite"))
     site.setdefault("evidence", ThreatReportStore(tmp_path / "evidence", 30))
+    site.setdefault("trace_database_path", tmp_path / "phoenix.db")
+    # Never installed, so no test asks this machine's launchd about anything.
+    site.setdefault(
+        "services",
+        {
+            name: replace(
+                LaunchAgentPaths.from_project_root(tmp_path, name),
+                installed=tmp_path / f"{name}.plist",
+            )
+            for name in SERVICES
+        },
+    )
 
     async def run() -> Any:
         database_path = tmp_path / "checkpoints.sqlite"
@@ -472,7 +487,7 @@ def test_the_pages_and_shared_files_are_served(tmp_path: Path) -> None:
     """Every page depends on these files existing where the site says they are."""
     wanted = {
         "/tools": "text/html",
-        "/status": "text/html",
+        "/troubleshooting": "text/html",
         "/runs": "text/html",
         "/runs/any-run": "text/html",
         "/search": "text/html",
@@ -866,3 +881,93 @@ def test_net_razor_being_unavailable_says_why_and_chat_still_works(
     assert search.status_code == 502
     assert "Net-Razor Python executable not found" in search.json()["error"]
     assert chat.status_code == 200
+
+
+def test_activity_lists_runs_newest_first_and_narrows_to_one_conversation(
+    tmp_path: Path,
+) -> None:
+    """Each run carries the evidence it stored, and only its own."""
+    traces = tmp_path / "phoenix.db"
+    evidence = ThreatReportStore(tmp_path / "evidence", 30)
+    started = datetime.now(UTC) - timedelta(minutes=10)
+    write_trace(
+        traces,
+        trace_id="older",
+        request="Check 8.8.8.8",
+        thread_id="a",
+        started_at=started,
+    )
+    write_trace(
+        traces,
+        trace_id="newer",
+        request="Hello",
+        mode="chat",
+        thread_id="b",
+        started_at=started + timedelta(minutes=5),
+    )
+    stored = evidence.save(
+        "8.8.8.8",
+        {"provider": "result"},
+        thread_id="a",
+        now=started + timedelta(seconds=2),
+    )
+
+    async def visit(client: httpx.AsyncClient) -> tuple[Any, Any]:
+        every = (await client.get("/api/activity")).json()
+        one = (await client.get("/api/activity?conversation=a")).json()
+        return every, one
+
+    every, one = _visit(tmp_path, _model("unused"), visit, evidence=evidence)
+
+    assert [run["trace_id"] for run in every["runs"]] == ["newer", "older"]
+    assert [run["evidence_id"] for run in every["runs"]] == [None, stored.report_id]
+    assert [run["trace_id"] for run in one["runs"]] == ["older"]
+    assert one["newest"] is not None
+
+
+def test_a_run_opens_with_its_steps_prompt_and_evidence(tmp_path: Path) -> None:
+    """The steps nest, the prompt is the one sent, and evidence opens whole."""
+    traces = tmp_path / "phoenix.db"
+    evidence = ThreatReportStore(tmp_path / "evidence", 30)
+    write_trace(
+        traces,
+        trace_id="run",
+        request="Check 8.8.8.8",
+        started_at=datetime.now(UTC),
+        system_prompt="You are ORIS.",
+    )
+    stored = evidence.save("8.8.8.8", {"provider": "result"}, thread_id="a")
+
+    async def visit(client: httpx.AsyncClient) -> tuple[Any, Any, int]:
+        run = (await client.get("/api/activity/run")).json()
+        report = (await client.get(f"/api/evidence/{stored.report_id}")).json()
+        gone = await client.get("/api/evidence/ffffff")
+        return run, report, gone.status_code
+
+    run, report, gone = _visit(tmp_path, _model("unused"), visit, evidence=evidence)
+
+    assert [(step["name"], step["depth"]) for step in run["steps"]] == [
+        ("LangGraph", 0),
+        ("threat_intel", 1),
+        ("ChatOpenAI", 2),
+    ]
+    assert run["prompts"] == [{"step": "ChatOpenAI", "content": "You are ORIS."}]
+    assert report["evidence"] == {"provider": "result"}
+    assert gone == 404
+
+
+def test_services_report_their_state_and_what_is_next(tmp_path: Path) -> None:
+    """A service never installed says so, rather than looking merely stopped."""
+    write_trace(
+        tmp_path / "phoenix.db",
+        trace_id="run",
+        request="Hi",
+        started_at=datetime(2026, 12, 1, tzinfo=UTC),
+    )
+
+    answer = _get(tmp_path, "/api/services", _runs_site(tmp_path)).json()
+
+    assert answer["scheduler"]["state"] == "not installed"
+    assert answer["scheduler"]["next_job"]["id"] == "good-job"
+    assert answer["phoenix"]["state"] == "not installed"
+    assert answer["phoenix"]["newest_trace"].startswith("2026-12-01")

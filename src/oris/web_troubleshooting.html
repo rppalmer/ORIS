@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORIS Troubleshooting</title>
+<link rel="stylesheet" href="/web.css">
+<style>
+  main { max-width: 75rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  h1 { margin: 0 0 1rem; font-size: 1.35rem; }
+  h2 { margin: 2rem 0 0.75rem; font-size: 1.15rem; }
+  h3 { margin: 1.25rem 0 0.5rem; font-size: 1rem; }
+  .muted, .note { color: var(--muted); }
+  .note { margin: 0.5rem 0 0; font-size: 0.9rem; }
+  .error, .bad { color: var(--error); }
+  code { font-family: var(--mono); font-size: 0.85em; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; }
+  .card { padding: 0.8rem 1rem; border: 1px solid var(--line); border-radius: 0.8rem; }
+  .card .name { font-weight: 600; }
+  .card .state { font-size: 0.95rem; }
+  .card .detail { color: var(--muted); font-size: 0.85rem; }
+  .card.bad .state { color: var(--error); font-weight: 600; }
+  details { margin-top: 0.75rem; }
+  summary { cursor: pointer; color: var(--muted); }
+  .scroll { overflow-x: auto; }
+  .data-table { width: 100%; }
+
+  .activity { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
+  .runs { flex: 3 1 34rem; min-width: 0; overflow-x: auto; }
+  .runs tbody tr { cursor: pointer; }
+  .runs tbody tr[aria-selected="true"] td { background: var(--surface); }
+  .runs td.number { text-align: right; white-space: nowrap; }
+  #detail { flex: 2 1 24rem; min-width: 0; border: 1px solid var(--line); border-radius: 0.8rem; padding: 0.8rem 1rem; }
+  #detail[hidden] { display: none; }
+  .tabs { display: flex; gap: 0.25rem; margin: 0.6rem 0 0.75rem; border-bottom: 1px solid var(--line); }
+  .tabs button {
+    padding: 0.3rem 0.8rem;
+    border-radius: 0;
+    background: none;
+    color: var(--muted);
+    font-weight: 400;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+  .tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+  .step { display: flex; gap: 0.75rem; font-size: 0.9rem; }
+  .step .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .step .kind { color: var(--muted); font-size: 0.8rem; }
+  .step .figure { width: 4.5rem; text-align: right; color: var(--muted); }
+  pre {
+    margin: 0 0 0.75rem;
+    padding: 0.6rem 0.8rem;
+    border-radius: 0.5rem;
+    background: var(--surface);
+    font: 0.8rem/1.5 var(--mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ORIS</div>
+  <nav></nav>
+</header>
+<script src="/web.js"></script>
+<main>
+  <h1>Troubleshooting</h1>
+
+  <h2>Services</h2>
+  <div class="cards">
+    <div class="card" id="scheduler"><div class="name">Scheduler</div><div class="state">Checking…</div><div class="detail"></div></div>
+    <div class="card" id="phoenix"><div class="name">Phoenix</div><div class="state">Checking…</div><div class="detail"></div></div>
+    <div class="card" id="providers-card"><div class="name">ThreatSyft providers</div><div class="state">Checking…</div><div class="detail"></div></div>
+    <div class="card" id="catalogs-card"><div class="name">Local catalogs</div><div class="state">Checking…</div><div class="detail"></div></div>
+  </div>
+  <p class="note">This page only shows status. To start, stop or restart the
+  scheduler or Phoenix, run <code>sudo .venv/bin/orisctl &lt;service&gt; restart</code>
+  from the project folder on the machine running ORIS.</p>
+  <details id="threatsyft" hidden>
+    <summary>ThreatSyft details</summary>
+    <h3>Providers</h3>
+    <div class="scroll"><table class="data-table" id="providers"></table></div>
+    <p class="note" id="keyless"></p>
+    <h3>Local catalogs</h3>
+    <div class="scroll"><table class="data-table" id="catalogs"></table></div>
+  </details>
+
+  <h2>Activity</h2>
+  <div class="controls">
+    <label>Conversation
+      <select id="conversation"><option value="">All conversations</option></select>
+    </label>
+  </div>
+  <p class="note" id="activity-note">From the traces Phoenix collected, newest first.</p>
+  <div class="activity">
+    <div class="runs"><table class="data-table" id="runs" hidden></table></div>
+    <section id="detail" hidden aria-live="polite">
+      <div id="detail-title" style="font-weight: 600"></div>
+      <div id="detail-meta" class="muted" style="font-size: 0.85rem"></div>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="steps" aria-selected="true">Steps</button>
+        <button type="button" role="tab" data-tab="prompts" aria-selected="false">Prompts</button>
+        <button type="button" role="tab" data-tab="evidence" aria-selected="false">Evidence</button>
+      </div>
+      <div id="tab-body"></div>
+    </section>
+  </div>
+</main>
+<script>
+  // Everything below arrives from traces, ThreatSyft or stored evidence, so it
+  // is written as text, never as HTML.
+  const element = (tag, text, className) => {
+    const made = document.createElement(tag);
+    if (text !== undefined) made.textContent = text;
+    if (className) made.className = className;
+    return made;
+  };
+
+  function card(id, state, detail, bad) {
+    const box = document.querySelector(`#${id}`);
+    box.querySelector(".state").textContent = state;
+    box.querySelector(".detail").textContent = detail;
+    box.classList.toggle("bad", bad);
+  }
+
+  function moment(iso) {
+    const when = new Date(iso);
+    const today = new Date().toDateString() === when.toDateString();
+    return today
+      ? when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+      : when.toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  }
+
+  function age(iso) {
+    const days = Math.floor((Date.now() - new Date(iso)) / 86400000);
+    if (days < 1) return "today";
+    return days === 1 ? "1 day ago" : `${days} days ago`;
+  }
+
+  const STATES = { "running": "Running", "stopped": "Stopped", "not installed": "Not installed" };
+
+  async function loadServices() {
+    try {
+      const response = await fetch("/api/services");
+      const { scheduler, phoenix } = await response.json();
+      const job = scheduler.next_job;
+      card("scheduler", STATES[scheduler.state],
+        job ? `Next: ${job.id}, ${moment(job.next_run)}` : "No enabled job is due.",
+        scheduler.state !== "running");
+      card("phoenix", STATES[phoenix.state],
+        phoenix.newest_trace ? `Newest trace: ${moment(phoenix.newest_trace)}` : "No traces recorded yet.",
+        phoenix.state !== "running");
+    } catch {
+      card("scheduler", "Unknown", "Could not reach ORIS.", true);
+      card("phoenix", "Unknown", "Could not reach ORIS.", true);
+    }
+  }
+
+  // -- ThreatSyft, as the Status page showed it ------------------------------
+  function fillTable(table, headings, rows) {
+    const heading = table.createTHead().insertRow();
+    for (const text of headings) heading.append(element("th", text));
+    const body = table.createTBody();
+    for (const { cells, bad } of rows) {
+      const row = body.insertRow();
+      if (bad) row.className = "bad";
+      for (const text of cells) row.insertCell().textContent = text;
+    }
+  }
+
+  function providerRows(enrichment, knowledge) {
+    const rows = Object.entries(enrichment.providers).map(([name, provider]) => {
+      const missing = Object.entries(provider.api_keys)
+        .filter(([, present]) => !present)
+        .map(([key]) => key);
+      return {
+        cells: [
+          name,
+          provider.usable ? "ready" : "not ready",
+          provider.indicator_types.join(", "),
+          missing.join(", ") || "—",
+        ],
+        bad: !provider.usable,
+      };
+    });
+    // NVD answers CVE lookups and is reported separately by ThreatSyft.
+    for (const [use, tool] of Object.entries(knowledge.live_tools ?? {})) {
+      rows.push({
+        cells: [
+          tool.provider,
+          tool.api_key_configured ? "ready" : "no key set",
+          use.replaceAll("_", " "),
+          tool.api_key_configured ? "—" : tool.api_key_name,
+        ],
+        bad: false,
+      });
+    }
+    return rows;
+  }
+
+  function catalogRows(knowledge) {
+    return Object.entries(knowledge.snapshots).map(([name, snapshot]) => {
+      const available = snapshot.status === "available";
+      const records = Object.entries(snapshot.counts ?? {})
+        .map(([kind, count]) => `${count.toLocaleString()} ${kind}`)
+        .join(", ");
+      return {
+        cells: [
+          name,
+          available ? "available" : (snapshot.error || snapshot.status),
+          snapshot.file_modified_at ? age(snapshot.file_modified_at) : "—",
+          records || "—",
+          snapshot.setup_command,
+        ],
+        bad: !available,
+      };
+    });
+  }
+
+  function showThreatSyft(enrichment, knowledge) {
+    const providers = Object.values(enrichment.providers);
+    const ready = providers.filter((provider) => provider.usable).length;
+    const catalogs = Object.values(knowledge.snapshots);
+    const available = catalogs.filter((catalog) => catalog.status === "available").length;
+    const notReady = providers.length - ready;
+    card("providers-card", `${ready} of ${providers.length} ready`,
+      notReady ? "See the details below for what is missing." : "Every provider has what it needs.",
+      notReady > 0);
+    card("catalogs-card", `${available} of ${catalogs.length} available`,
+      available < catalogs.length ? "See the details below for how to refresh." : "All downloaded.",
+      available < catalogs.length);
+    fillTable(
+      document.querySelector("#providers"),
+      ["Provider", "State", "Used for", "Missing key"],
+      providerRows(enrichment, knowledge),
+    );
+    document.querySelector("#keyless").textContent =
+      `No key needed: ${Object.keys(enrichment.keyless_sources).join(", ")}`;
+    fillTable(
+      document.querySelector("#catalogs"),
+      ["Catalog", "State", "Downloaded", "Records", "Refresh with"],
+      catalogRows(knowledge),
+    );
+    document.querySelector("#threatsyft").hidden = false;
+  }
+
+  function threatSyftFailed(text) {
+    card("providers-card", "Unavailable", text, true);
+    card("catalogs-card", "Unavailable", text, true);
+  }
+
+  async function loadThreatSyft() {
+    try {
+      const response = await fetch("/api/status");
+      const body = await response.json().catch(() => ({}));
+      const failed = [body.enrichment, body.knowledge].find((answer) => answer && !answer.ok);
+      if (failed) threatSyftFailed(failed.error.message);
+      else if (response.ok) showThreatSyft(body.enrichment.data, body.knowledge.data);
+      else threatSyftFailed(body.error || `The status check failed (${response.status}).`);
+    } catch {
+      threatSyftFailed("Could not reach ORIS.");
+    }
+  }
+
+  // -- Activity ----------------------------------------------------------------
+  const runsTable = document.querySelector("#runs");
+  const note = document.querySelector("#activity-note");
+  const detail = document.querySelector("#detail");
+  const tabBody = document.querySelector("#tab-body");
+  const picker = document.querySelector("#conversation");
+  let selected = null;
+  let steps = null;
+  let tab = "steps";
+
+  async function loadConversations() {
+    const response = await fetch("/api/conversations").catch(() => null);
+    if (!response?.ok) return;
+    const { conversations } = await response.json();
+    for (const saved of conversations) {
+      const option = element("option", saved.title);
+      option.value = saved.id;
+      picker.append(option);
+    }
+  }
+
+  async function loadActivity() {
+    const conversation = picker.value;
+    const query = conversation ? `?conversation=${encodeURIComponent(conversation)}` : "";
+    const response = await fetch(`/api/activity${query}`).catch(() => null);
+    runsTable.replaceChildren();
+    detail.hidden = true;
+    if (!response?.ok) {
+      note.textContent = "Could not reach ORIS.";
+      note.className = "note error";
+      runsTable.hidden = true;
+      return;
+    }
+    const { runs, newest } = await response.json();
+    note.className = "note";
+    if (!runs.length) {
+      runsTable.hidden = true;
+      // Nothing recorded at all and nothing recorded for this conversation
+      // look the same in an empty table and call for different responses.
+      note.textContent = !newest
+        ? "No runs recorded. Tracing is optional: set LOCAL_TRACING_ENABLED=true in ~/.oris/.env, and check Phoenix is running above."
+        : conversation
+          ? `No traced runs for this conversation. The newest run recorded anywhere was ${moment(newest)}.`
+          : "No runs recorded.";
+      return;
+    }
+    note.textContent = "From the traces Phoenix collected, newest first. Choose a run to see its steps.";
+    runsTable.hidden = false;
+    const heading = runsTable.createTHead().insertRow();
+    for (const text of ["When", "Request", "Mode", "Time", "Prompt tokens", "Result"]) {
+      heading.append(element("th", text));
+    }
+    const body = runsTable.createTBody();
+    runs.forEach((run, index) => {
+      const row = body.insertRow();
+      row.tabIndex = 0;
+      row.setAttribute("aria-selected", "false");
+      row.insertCell().textContent = moment(run.started_at);
+      row.insertCell().textContent = run.request || "—";
+      row.insertCell().textContent = run.mode || "auto";
+      const time = row.insertCell();
+      time.textContent = `${run.elapsed_seconds.toFixed(1)} s`;
+      time.className = "number";
+      const tokens = row.insertCell();
+      tokens.textContent = run.prompt_tokens.toLocaleString();
+      tokens.className = "number";
+      const result = row.insertCell();
+      result.textContent = run.failed ? "failed" : "ok";
+      if (run.failed) result.className = "bad";
+      const choose = () => select(run, row);
+      row.addEventListener("click", choose);
+      row.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); choose(); }
+      });
+      if (index === 0) choose();
+    });
+  }
+
+  async function select(run, row) {
+    for (const other of runsTable.querySelectorAll("tbody tr")) {
+      other.setAttribute("aria-selected", String(other === row));
+    }
+    selected = run;
+    steps = null;
+    document.querySelector("#detail-title").textContent = run.request || run.trace_id;
+    document.querySelector("#detail-meta").textContent =
+      `${run.mode || "auto"} · ${run.elapsed_seconds.toFixed(1)} s · ${moment(run.started_at)}`;
+    detail.hidden = false;
+    tabBody.replaceChildren(element("p", "Loading…", "muted"));
+    const response = await fetch(`/api/activity/${encodeURIComponent(run.trace_id)}`).catch(() => null);
+    if (selected !== run) return;
+    steps = response?.ok ? await response.json() : { steps: [], prompts: [] };
+    show();
+  }
+
+  function showSteps() {
+    if (!steps.steps.length) return [element("p", "No steps recorded for this run.", "muted")];
+    const header = element("div", undefined, "step muted");
+    header.append(element("span", "Step", "what"), element("span", "Time", "figure"), element("span", "Tokens", "figure"));
+    return [header, ...steps.steps.map((step) => {
+      const line = element("div", undefined, "step");
+      const what = element("span", undefined, "what");
+      what.style.paddingLeft = `${step.depth * 1.25}rem`;
+      const name = element("span", step.name, step.failed ? "bad" : undefined);
+      what.append(name, " ", element("span", step.kind.toLowerCase(), "kind"));
+      line.append(
+        what,
+        element("span", `${step.elapsed_seconds.toFixed(2)} s`, "figure"),
+        element("span", step.prompt_tokens ? step.prompt_tokens.toLocaleString() : "—", "figure"),
+      );
+      return line;
+    })];
+  }
+
+  function showPrompts() {
+    if (!steps.prompts.length) return [element("p", "No system prompts were recorded for this run.", "muted")];
+    const parts = [element("p", "The system prompt each model call received, exactly as sent.", "note")];
+    for (const prompt of steps.prompts) {
+      parts.push(element("h3", prompt.step), element("pre", prompt.content));
+    }
+    return parts;
+  }
+
+  async function showEvidence(run) {
+    if (!run.evidence_id) {
+      return [element("p", "This run stored no evidence. Threat Intel and Podcast Catch-up store theirs; the other specialists do not.", "muted")];
+    }
+    const response = await fetch(`/api/evidence/${encodeURIComponent(run.evidence_id)}`).catch(() => null);
+    const body = await response?.json().catch(() => ({}));
+    if (!response?.ok) return [element("p", body?.error || "Could not load the evidence.", "error")];
+    return [element("p", `Report ${run.evidence_id}`, "note"), element("pre", JSON.stringify(body, null, 2))];
+  }
+
+  async function show() {
+    for (const button of document.querySelectorAll(".tabs button")) {
+      button.setAttribute("aria-selected", String(button.dataset.tab === tab));
+    }
+    const run = selected;
+    const parts = tab === "steps" ? showSteps() : tab === "prompts" ? showPrompts() : await showEvidence(run);
+    if (selected === run) tabBody.replaceChildren(...parts);
+  }
+
+  for (const button of document.querySelectorAll(".tabs button")) {
+    button.addEventListener("click", () => { tab = button.dataset.tab; if (steps) show(); });
+  }
+  picker.addEventListener("change", loadActivity);
+
+  loadServices();
+  loadThreatSyft();
+  loadConversations();
+  loadActivity();
+</script>
+</body>
+</html>

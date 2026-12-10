@@ -68,6 +68,7 @@ def write_trace(
     error_count: int = 0,
     system_prompt: str | None = None,
     project: str = "oris",
+    root_name: str = "LangGraph",
 ) -> None:
     """Append one complete run: a root span, a child node, and a model call."""
     database_path.parent.mkdir(parents=True, exist_ok=True)
@@ -106,7 +107,7 @@ def write_trace(
             (
                 f"{trace_id}-root",
                 None,
-                "LangGraph",
+                root_name,
                 "CHAIN",
                 0.0,
                 elapsed_seconds,

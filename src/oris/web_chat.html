@@ -99,6 +99,13 @@
   @keyframes pulse { 50% { opacity: 0.45; } }
   @media (prefers-reduced-motion: reduce) { .thinking { animation: none; } }
 
+  .route { color: var(--muted); font-size: 0.82rem; margin-bottom: -0.9rem; }
+  .stopped { color: var(--muted); }
+
+  .ask { width: 100%; max-width: 46rem; margin: 0 auto; padding: 0 1rem; }
+  .ask .modes { justify-content: flex-start; margin: 0.25rem 0 0.25rem; }
+  #hint { color: var(--muted); font-size: 0.82rem; margin: 0 0 0.25rem; }
+
   #compose {
     display: flex;
     align-items: flex-end;
@@ -140,6 +147,15 @@
         <p id="empty" hidden>Ask anything.</p>
       </div>
     </main>
+    <div class="ask">
+      <div class="modes" role="radiogroup" aria-label="How to answer">
+        <label><input type="radio" name="mode" value="auto" checked><span>Auto</span></label>
+        <label><input type="radio" name="mode" value="chat"><span>Chat</span></label>
+        <label><input type="radio" name="mode" value="web_research"><span>Research</span></label>
+        <label><input type="radio" name="mode" value="local_knowledge"><span>Recall</span></label>
+      </div>
+      <p id="hint"></p>
+    </div>
     <form id="compose">
       <textarea rows="1" placeholder="Message ORIS" aria-label="Message ORIS" autofocus></textarea>
       <button id="send">Send</button>
@@ -172,6 +188,29 @@
   const none = document.querySelector("#none");
   const confirm = document.querySelector("#confirm");
   let pending = null;
+  let busy = false;
+
+  const HINTS = {
+    auto: "ORIS decides: chat, web research, recall, community or podcasts.",
+    chat: "The model answers on its own. Nothing is looked up.",
+    web_research: "Searches the web and cites its sources.",
+    local_knowledge: "Searches answers ORIS has given before.",
+  };
+  const ROUTES = {
+    chat: "Chat",
+    web_research: "Web Research",
+    local_knowledge: "Recall",
+    community_research: "Community Research",
+    podcast_catch_up: "Podcasts",
+    threat_intel: "Threat Intel",
+  };
+  const hint = document.querySelector("#hint");
+  const chosenMode = () => document.querySelector("[name=mode]:checked").value;
+  const showHint = () => { hint.textContent = HINTS[chosenMode()]; };
+  for (const radio of document.querySelectorAll("[name=mode]")) {
+    radio.addEventListener("change", showHint);
+  }
+  showHint();
 
   // Today shows the time, yesterday says so, anything older shows the date.
   function when(iso) {
@@ -273,50 +312,113 @@
     toBottom();
   }
 
+  // Each line of the reply is one JSON object: steps as they begin, then the
+  // outcome, which is the only line without a step.
+  async function readTurn(response, onStep) {
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    let outcome = null;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return outcome;
+      buffer += value;
+      let end;
+      while ((end = buffer.indexOf("\n")) >= 0) {
+        const line = JSON.parse(buffer.slice(0, end));
+        buffer = buffer.slice(end + 1);
+        if (line.step) onStep(line.step);
+        else outcome = line;
+      }
+    }
+  }
+
+  function setBusy(running) {
+    busy = running;
+    send.textContent = running ? "Stop" : "Send";
+  }
+
+  async function stop() {
+    send.disabled = true;
+    await fetch(`${address}/stop`, { method: "POST" }).catch(() => null);
+  }
+
   async function submit() {
     const text = box.value.trim();
-    if (!text || send.disabled) return;
+    if (!text || busy) return;
+    const mode = chosenMode();
     box.value = "";
     fitBox();
-    send.disabled = true;
+    setBusy(true);
     addRequest(text);
-    const thinking = add("thinking", (el) => { el.textContent = "Thinking…"; });
+    const thinking = add("thinking", () => {});
+    const started = Date.now();
+    let name = "";
+    let phase = "";
+    const show = () => {
+      const seconds = Math.round((Date.now() - started) / 1000);
+      thinking.textContent = [name, phase, `${seconds}s`].filter(Boolean).join(" · ");
+    };
+    show();
+    const ticker = setInterval(show, 1000);
     toBottom();
 
+    let outcome = null;
     let failure;
     try {
       const response = await fetch(address, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, mode }),
       });
-      const body = await response.json().catch(() => ({}));
       if (response.ok) {
-        // A long answer is read from its first line, not its last.
-        addAnswer(body.html).scrollIntoView({ block: "start" });
-        // A new conversation now exists, or an old one has a new title.
-        listConversations();
+        // The first step names the work; the rest say how far it has got.
+        outcome = await readTurn(response, (step) => {
+          if (name) phase = step;
+          else name = step;
+          show();
+        });
       } else {
+        const body = await response.json().catch(() => ({}));
         failure = body.error || `The request failed (${response.status}).`;
       }
     } catch {
       failure = "Could not reach ORIS.";
     }
+    clearInterval(ticker);
     thinking.remove();
-    if (failure) {
-      addError(failure);
-      // A failed request is not kept in the conversation, so hand it back.
+    if (!failure && !outcome) failure = "The answer was cut off.";
+    if (outcome?.error) failure = outcome.error;
+
+    if (outcome?.html) {
+      const label = ROUTES[outcome.route] || outcome.route;
+      add("route", (el) => {
+        el.textContent = outcome.chosen ? `${label} · chosen automatically` : label;
+      });
+      // A long answer is read from its first line, not its last.
+      addAnswer(outcome.html).scrollIntoView({ block: "start" });
+    } else {
+      if (outcome?.stopped) add("stopped", (el) => { el.textContent = outcome.stopped; });
+      else addError(failure);
+      // A failed or stopped request is not kept in the conversation, so hand
+      // it back.
       box.value = text;
       fitBox();
       toBottom();
     }
+    // A new conversation now exists, or an old one has a new title.
+    listConversations();
+    // Each request picks its own mode; Auto is where every one starts.
+    document.querySelector("[name=mode][value=auto]").checked = true;
+    showHint();
+    setBusy(false);
     send.disabled = false;
     box.focus();
   }
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    submit();
+    if (busy) stop();
+    else submit();
   });
   box.addEventListener("input", fitBox);
   box.addEventListener("keydown", (event) => {

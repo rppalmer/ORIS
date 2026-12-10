@@ -3,9 +3,10 @@
 There is no login. The network it listens on is trusted, and authentication is
 a later feature, so anyone who can reach the port can use the chat.
 
-The site is being built one feature at a time. Chat is plain chat with the
-model, through the same graph the other interfaces use, so the system prompt,
-history limits, tracing and saved conversations all come from there. Beside it
+The site is being built one feature at a time. Chat goes through the same graph
+the other interfaces use, so the router, the specialists, the system prompt,
+history limits, tracing and saved conversations all come from there. Each turn
+streams the steps it takes and can be stopped. Beside it
 is the list of every saved conversation, from any interface, where one can be
 opened again or deleted. Tools looks up an indicator, CVE or threat actor with
 ThreatSyft and shows what came back, with no model involved. Runs shows the
@@ -16,7 +17,8 @@ what each traced run did, from the traces Phoenix collected.
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable
+import json
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -31,9 +33,17 @@ from langgraph.graph.state import CompiledStateGraph
 from markdown_it import MarkdownIt
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from starlette.responses import (
+    FileResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from starlette.routing import Route
 
+from oris.chat import REQUEST_FAILURE_MESSAGE, run_turn
+from oris.commands import phase_label, working_label
 from oris.config import load_settings
 from oris.knowledge import KnowledgeRepository
 from oris.launch_agent import SERVICES, LaunchAgentPaths, service_state
@@ -82,6 +92,17 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 # moment it appears, so an address planted by a web page could carry text from
 # the conversation to whoever runs that server. They are shown as links instead.
 _markdown = MarkdownIt("commonmark", {"html": False}).enable("table").disable("image")
+
+
+# Said when a turn is cancelled. Anything the turn already sent out, such as a
+# provider lookup, has happened and cannot be taken back.
+STOPPED_MESSAGE = (
+    "Stopped. Any provider calls already made were made; nothing was archived."
+)
+
+
+def _line(outcome: dict[str, Any]) -> str:
+    return json.dumps(outcome) + "\n"
 
 
 def _message(role: str, text: str) -> dict[str, str]:
@@ -233,21 +254,76 @@ def create_app(
         evidence.delete_for_thread(thread_id)
         return Response(status_code=204)
 
-    async def send_message(request: Request) -> JSONResponse:
-        text = (await request.json())["text"]
-        result = await graph.ainvoke(
-            {"messages": [HumanMessage(content=text)], "mode": "chat"},
-            {
-                "configurable": {
-                    "thread_id": str(request.path_params["conversation_id"])
-                }
-            },
-        )
-        if not result["request_succeeded"]:
-            return JSONResponse({"error": result["request_error"]}, status_code=502)
-        return JSONResponse(
-            {"html": _markdown.render(str(result["messages"][-1].text))}
-        )
+    # One running turn per conversation, so Stop knows what to cancel. A turn
+    # runs as its own task rather than inside the response, so closing the tab
+    # does not stop it: the answer is still saved and archived when it lands.
+    running: dict[str, asyncio.Task[dict[str, Any]]] = {}
+
+    async def send_message(request: Request) -> Response:
+        thread_id = str(request.path_params["conversation_id"])
+        if thread_id in running:
+            return JSONResponse(
+                {"error": "This conversation is still answering."}, status_code=409
+            )
+        body = await request.json()
+        text = body["text"]
+        mode = body.get("mode", "auto")
+        steps: asyncio.Queue[str] = asyncio.Queue()
+
+        async def turn() -> dict[str, Any]:
+            result = await run_turn(
+                graph,
+                {"messages": [HumanMessage(content=text)], "mode": mode},
+                {"configurable": {"thread_id": thread_id}},
+                on_step=steps.put_nowait,
+            )
+            if not result.get("request_succeeded", True):
+                return {"error": result.get("request_error") or REQUEST_FAILURE_MESSAGE}
+            answer = str(result["messages"][-1].text)
+            selected = result.get("selected_mode", mode)
+            knowledge.add_exchange(
+                thread_id=thread_id,
+                request=text,
+                answer=answer,
+                selected_mode=selected,
+            )
+            return {
+                "html": _markdown.render(answer),
+                "route": selected,
+                "chosen": mode == "auto",
+            }
+
+        task = asyncio.create_task(turn())
+        running[thread_id] = task
+        task.add_done_callback(lambda _: running.pop(thread_id, None))
+
+        async def progress() -> AsyncIterator[str]:
+            # Each line is one JSON object: steps as they begin, then the
+            # outcome. The page reads them as they arrive.
+            yield _line({"step": working_label(mode)})
+            while not task.done():
+                next_step = asyncio.ensure_future(steps.get())
+                try:
+                    await asyncio.wait(
+                        {next_step, task}, return_when=asyncio.FIRST_COMPLETED
+                    )
+                finally:
+                    next_step.cancel()
+                if next_step.done() and not next_step.cancelled():
+                    yield _line({"step": phase_label(next_step.result())})
+            if task.cancelled():
+                yield _line({"stopped": STOPPED_MESSAGE})
+            else:
+                yield _line(task.result())
+
+        return StreamingResponse(progress(), media_type="application/x-ndjson")
+
+    def stop(request: Request) -> Response:
+        task = running.get(str(request.path_params["conversation_id"]))
+        if task is None:
+            return JSONResponse({"error": "Nothing is running."}, status_code=404)
+        task.cancel()
+        return Response(status_code=204)
 
     async def connected() -> dict[str, BaseTool]:
         nonlocal threatsyft
@@ -451,6 +527,11 @@ def create_app(
             Route(
                 "/api/chat/{conversation_id:uuid}",
                 send_message,
+                methods=["POST"],
+            ),
+            Route(
+                "/api/chat/{conversation_id:uuid}/stop",
+                stop,
                 methods=["POST"],
             ),
         ]

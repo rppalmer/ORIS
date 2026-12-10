@@ -69,8 +69,8 @@ once and used by both.
 
 The web site is the third, and the interface ORIS is moving towards. It is not a
 copy of the terminal interface. It is being built one feature at a time and
-serves the trusted local network with no login. So far it has plain chat with the
-model, without specialists, slash commands or `/recall` archiving, beside a list
+serves the trusted local network with no login. So far it has chat through the router,
+with a picker for Auto, Chat, Research and Recall and `/recall` archiving, beside a list
 of every saved conversation that can open or delete one, and a tools
 page that looks up indicators, CVEs and threat actors through ThreatSyft without
 involving the model, a search page over Hacker News, X, arXiv and GitHub through
@@ -572,9 +572,11 @@ that has never successfully run would be scheduling a guess.
 ### Interfaces
 
 - [ ] **Specialists in the web chat, chosen by the router or a mode picker.**
-  Today the web chat sends every message as plain chat, which skips the router.
-  It should send ordinary messages through the router instead, as the command
-  line does. The router already chooses chat, Web Research, recall, Community
+  The first step is done: messages go through the router, and the picker
+  offers Auto, Chat, Research and Recall. Each turn streams its steps, can be
+  stopped, labels its route and is archived. What remains is Community with
+  its source checkboxes, Threat Intel with its warning, and Podcasts with its
+  show menu. The router already chooses chat, Web Research, recall, Community
   Research or Podcast Catch-up on its own, so no slash command is needed for
   those.
 
@@ -601,12 +603,6 @@ that has never successfully run would be scheduling a guess.
   notices when it does not know. Recall still runs only when a question asks
   about earlier conversations or reports. It does not search the archive on
   every message, because unrelated old chats then leak into new answers.
-
-  Showing progress from inside a specialist needs LangGraph's streaming with
-  `subgraphs=True`. That used to re-raise a failed step even after its error
-  handler had dealt with it, which was fixed by upgrading LangGraph on
-  2026-12-09. Check LangGraph's documented way to stream progress to a
-  browser before choosing how to send it.
 
   This item is the last thing standing between the web site and removing the
   terminal interface. The session list and the troubleshooting page, the other

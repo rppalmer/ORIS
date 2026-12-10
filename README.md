@@ -406,13 +406,27 @@ Then open `http://<oris-machine>:8420` from that machine or any other device on
 the network. **There is no login**, so anyone who can reach that port can use it.
 Only run it on a network you trust.
 
-**Chat** is plain chat with the model. It does not use the specialists or slash
-commands, and its answers are not added to the `/recall` archive. Each
-conversation has its own address, so refreshing keeps your place, and **New
-chat** starts another. Conversations are saved with the ones from `oris` and
-`oris-tui`, so all of them appear in the list beside the chat, newest first and
-named by their most recent request. Opening one from the list continues it here,
-as plain chat.
+**Chat** answers each message the way `oris` does. Above the message box you
+choose how. **Auto** lets the router decide between chat, web research, recall,
+community research and podcasts. **Chat** asks the model alone. **Research**
+searches the web. **Recall** searches answers ORIS has given before. The choice
+goes back to Auto after each message. Slash commands are not used here; the
+choice replaces them.
+
+While ORIS works, the page shows the step it is on and how long it has taken.
+**Stop** ends the turn. A stopped or failed message is not kept, and its text is
+put back in the box. Any provider calls made before Stop were still made.
+Closing the tab does not stop a turn: it finishes and is saved.
+
+Each answer is labelled with the route that produced it, and with "chosen
+automatically" when Auto picked it. Answers are added to the `/recall` archive,
+as they are from `oris`.
+
+Each conversation has its own address, so refreshing keeps your place, and
+**New chat** starts another. Conversations are saved with the ones from `oris`
+and `oris-tui`, so all of them appear in the list beside the chat, newest first
+and named by their most recent request. Opening one from the list continues it
+here.
 
 The bin beside a conversation deletes it, after asking. Deleting removes the
 conversation, the answers it added to the `/recall` archive, and the evidence

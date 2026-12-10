@@ -1010,6 +1010,26 @@ treated as accepted precedent.
   Not urgent, and not worth doing on the same day as anything else, because a
   duplicated scheduler would be diagnosed as whatever else changed that day.
 
+- [ ] **Manage the services without root.** Added 2026-12-09. Not urgent.
+  Restarting the scheduler after a code pull or a changed key currently means
+  `sudo` and remembering the exact command. Ryan forgets it between uses, and
+  anyone else installing ORIS would hit the same wall. ORIS should be usable as
+  an app by other people without that kind of friction.
+
+  The services already run as an ordinary account, not as root. What needs
+  root is managing them, because they are system LaunchDaemons, and macOS only
+  lets root start, stop or restart those.
+
+  They became system services on 2026-09-05 so that they start at boot with
+  nobody logged in. That requirement still stands. Any replacement has to keep
+  it, or the mini stops running jobs after a power cut until someone logs in.
+  Find out what macOS offers for an ordinary account to restart its own
+  service that starts at boot, and pick the simplest one. Possible directions,
+  not yet checked: a per-user service with automatic login, or a narrow rule
+  letting one account restart these services without a password. Whatever is
+  chosen should also cover Phoenix, and could let the troubleshooting page
+  offer a restart.
+
 - [x] **Give the scheduler one event loop for its lifetime.** Done 2026-09-19.
   It ran a `BackgroundScheduler` and wrapped each job in `asyncio.run`, so
   every firing got a loop that closed when the job ended, inside a process

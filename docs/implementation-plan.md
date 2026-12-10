@@ -70,8 +70,8 @@ once and used by both.
 The web site is the third, and the interface ORIS is moving towards. It is not a
 copy of the terminal interface. It is being built one feature at a time and
 serves the trusted local network with no login. So far it has chat through the router,
-with a picker for Auto, Chat, Research, Recall, Community and Threat Intel,
-and `/recall` archiving, beside a list
+with a picker for Auto, Chat, Research, Recall, Community, Podcasts and
+Threat Intel, and `/recall` archiving, beside a list
 of every saved conversation that can open or delete one, and a tools
 page that looks up indicators, CVEs and threat actors through ThreatSyft without
 involving the model, a search page over Hacker News, X, arXiv and GitHub through
@@ -572,42 +572,14 @@ that has never successfully run would be scheduling a guess.
 
 ### Interfaces
 
-- [ ] **Specialists in the web chat, chosen by the router or a mode picker.**
-  The first two steps are done: messages go through the router, and the picker
-  offers Auto, Chat, Research, Recall, Community with its source checkboxes,
-  and Threat Intel with its warning. Each turn streams its steps, can be
-  stopped, labels its route and is archived. What remains is Podcasts with its
-  show menu. The router already chooses chat, Web Research, recall, Community
-  Research or Podcast Catch-up on its own, so no slash command is needed for
-  those.
-
-  A row of mode buttons sits above the message box: Auto, Chat, Research,
-  Recall, Community, Podcasts and Threat Intel. Auto is the default and uses the
-  router. The others force a route. Some modes add their own choices:
-  - Community adds checkboxes for X, Hacker News and arXiv.
-  - Podcasts adds a menu of "All new episodes" and each configured show.
-  - Threat Intel shows a warning that it sends indicators to outside providers
-    and uses paid credits.
-
-  The picker goes back to Auto after every message. Otherwise a Threat Intel
-  choice left in place would spend credits on the next ordinary question.
-  Threat Intel stays unreachable from the router, as ADR 001 requires. The
-  picker is the explicit choice.
-
-  Each answer says which route produced it and whether the router chose it.
-  A running turn shows which step it is on and has a Stop button. Successful
-  answers are added to the `/recall` archive, following the same rule as the
-  command line.
-
-  Two decisions stay as they are. The router decides before answering. It does
-  not answer first and search only when unsure, because a local model rarely
-  notices when it does not know. Recall still runs only when a question asks
-  about earlier conversations or reports. It does not search the archive on
-  every message, because unrelated old chats then leak into new answers.
-
-  This item is the last thing standing between the web site and removing the
-  terminal interface. The session list and the troubleshooting page, the other
-  two, were done on 2026-12-09.
+- [ ] **Remove the terminal interface.** The web site now covers what
+  `oris-tui` was kept for: the session list, the troubleshooting page and the
+  specialists in chat were all finished on 2026-12-09. Removing it means
+  deleting the module and its tests, the `tui` extra and the `oris-tui` script,
+  their lock entries, code only the terminal interface used (such as its own
+  copy of the Phoenix check), every mention in the documentation, and the
+  `--extra tui` deploy step. Exporting a run's activity is not carried over to
+  the web site. Not started; wait for the go-ahead.
 
 - [x] Add schedule management to the terminal interface. Done
   2026-09-05: `/schedule` lists the jobs in `schedules.toml` with the date and

@@ -190,6 +190,7 @@ def create_app(
     checkpoint_database_path: Path,
     load_threatsyft: Callable[[], Awaitable[dict[str, BaseTool]]],
     load_search: Callable[[], Awaitable[BaseTool]],
+    load_podcast_shows: Callable[[], Awaitable[BaseTool]],
     knowledge: KnowledgeRepository,
     evidence: ThreatReportStore,
     trace_database_path: Path,
@@ -204,6 +205,7 @@ def create_app(
     """
     threatsyft: dict[str, BaseTool] | None = None
     research: BaseTool | None = None
+    feeds: BaseTool | None = None
     if services is None:
         services = {
             name: LaunchAgentPaths.from_project_root(_PROJECT_ROOT, name)
@@ -396,6 +398,23 @@ def create_app(
                 status_code=502,
             )
 
+    async def podcast_shows(_request: Request) -> JSONResponse:
+        # The Podcasts menu offers the shows by name, because the name is what
+        # narrowing a catch-up matches on and the feed list itself holds URLs.
+        nonlocal feeds
+        try:
+            if feeds is None:
+                feeds = await load_podcast_shows()
+            listing = await call_net_razor_tool(feeds, {})
+        except Exception as error:  # noqa: BLE001 - the menu falls back to "all"
+            return JSONResponse(
+                {"error": f"Net-Razor could not list the shows: {error}"},
+                status_code=502,
+            )
+        return JSONResponse(
+            {"shows": [show["show_title"] for show in listing.get("shows", [])]}
+        )
+
     def run_detail(request: Request) -> JSONResponse:
         wanted = request.path_params["run_id"]
         # `find` matches on a prefix for people typing short IDs. A link always
@@ -519,6 +538,7 @@ def create_app(
             Route("/chat/{conversation_id:uuid}", _file(CHAT_PAGE, "text/html")),
             Route("/api/chat/{conversation_id:uuid}", conversation),
             Route("/api/conversations", conversations),
+            Route("/api/podcasts", podcast_shows),
             Route(
                 "/api/chat/{conversation_id:uuid}",
                 forget,
@@ -549,6 +569,7 @@ async def _serve() -> None:
     from oris.web_research_app import (
         build_oris_graph,
         knowledge_repository,
+        load_podcast_shows_tool,
         load_research_tool,
         load_threatsyft_by_name,
         threat_report_store,
@@ -561,6 +582,7 @@ async def _serve() -> None:
             database_path,
             load_threatsyft_by_name,
             load_research_tool,
+            load_podcast_shows_tool,
             knowledge_repository,
             threat_report_store,
             settings.trace_database_path,

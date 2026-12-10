@@ -107,6 +107,8 @@
   #hint { color: var(--muted); font-size: 0.82rem; margin: 0 0 0.25rem; }
   #hint.warning { color: var(--error); }
   #sources { display: flex; gap: 1rem; margin: 0 0 0.25rem; font-size: 0.9rem; }
+  #shows { margin: 0 0 0.25rem; font-size: 0.9rem; }
+  #show { font: inherit; padding: 0.2rem 0.4rem; border-radius: 0.5rem; }
 
   #compose {
     display: flex;
@@ -156,6 +158,7 @@
         <label><input type="radio" name="mode" value="web_research"><span>Research</span></label>
         <label><input type="radio" name="mode" value="local_knowledge"><span>Recall</span></label>
         <label><input type="radio" name="mode" value="community_research"><span>Community</span></label>
+        <label><input type="radio" name="mode" value="podcast_catch_up"><span>Podcasts</span></label>
         <label><input type="radio" name="mode" value="threat_intel"><span>Threat Intel</span></label>
       </div>
       <p id="hint"></p>
@@ -164,6 +167,10 @@
         <label><input type="checkbox" value="hn" checked> Hacker News</label>
         <label><input type="checkbox" value="arxiv" checked> arXiv</label>
       </div>
+      <p id="shows" hidden>
+        <label>Show <select id="show"><option value="">All new episodes</option></select></label>
+        <span id="shows-note" class="error"></span>
+      </p>
     </div>
     <form id="compose">
       <textarea rows="1" placeholder="Message ORIS" aria-label="Message ORIS" autofocus></textarea>
@@ -205,6 +212,9 @@
     web_research: "Searches the web and cites its sources.",
     local_knowledge: "Searches answers ORIS has given before.",
     community_research: "A week of posts and papers on a topic, from the sources ticked.",
+    podcast_catch_up:
+      "Summarises new episodes. Choosing one show may transcribe its latest " +
+      "episode, which takes longer.",
     threat_intel:
       "Looks up indicators, CVEs and threat actors with ThreatSyft. Any IP address, " +
       "domain, URL or file hash in your message may be sent to outside providers, " +
@@ -227,7 +237,31 @@
     hint.textContent = HINTS[mode];
     hint.classList.toggle("warning", mode === "threat_intel");
     sources.hidden = mode !== "community_research";
+    // A catch-up is chosen from the menu, so there is nothing to type.
+    const podcasts = mode === "podcast_catch_up";
+    shows.hidden = !podcasts;
+    box.disabled = podcasts;
+    box.placeholder = podcasts ? "Choose a show, then Send" : "Message ORIS";
+    if (podcasts) listShows();
   };
+
+  // Shows are asked for once, the first time Podcasts is picked, because
+  // reaching Net-Razor is slow and most messages never need them.
+  const shows = document.querySelector("#shows");
+  const showMenu = document.querySelector("#show");
+  let showsAsked = false;
+  async function listShows() {
+    if (showsAsked) return;
+    showsAsked = true;
+    const response = await fetch("/api/podcasts").catch(() => null);
+    const body = await response?.json().catch(() => ({}));
+    if (!response?.ok) {
+      document.querySelector("#shows-note").textContent =
+        "Could not list the shows; all new episodes still works.";
+      return;
+    }
+    for (const title of body.shows) showMenu.add(new Option(title, title));
+  }
   // Searching no source would find nothing, so the last one stays ticked.
   for (const source of sources.querySelectorAll("input")) {
     source.addEventListener("change", () => {
@@ -370,9 +404,11 @@
   }
 
   async function submit() {
-    const text = box.value.trim();
-    if (!text || busy) return;
     const mode = chosenMode();
+    const podcasts = mode === "podcast_catch_up";
+    // An empty Podcasts request is the ordinary catch-up across every show.
+    const text = podcasts ? showMenu.value : box.value.trim();
+    if ((!text && !podcasts) || busy) return;
     // Community reads the sources off the front of the request, as `/community`
     // does. All three ticked is its default, so nothing is added.
     const narrowed = ticked();
@@ -382,7 +418,7 @@
     box.value = "";
     fitBox();
     setBusy(true);
-    addRequest(text);
+    addRequest(podcasts ? `Podcasts: ${showMenu.selectedOptions[0].text}` : text);
     const thinking = add("thinking", () => {});
     const started = Date.now();
     let name = "";
@@ -433,8 +469,8 @@
       if (outcome?.stopped) add("stopped", (el) => { el.textContent = outcome.stopped; });
       else addError(failure);
       // A failed or stopped request is not kept in the conversation, so hand
-      // it back.
-      box.value = text;
+      // it back. A Podcasts choice is still in its menu.
+      if (!podcasts) box.value = text;
       fitBox();
       toBottom();
     }

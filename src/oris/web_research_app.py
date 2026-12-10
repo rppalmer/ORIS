@@ -149,6 +149,11 @@ async def load_research_tool() -> BaseTool:
     return tools[0]
 
 
+async def load_podcast_shows_tool() -> BaseTool:
+    """Net-Razor's feed list, which names the shows the web chat offers."""
+    return await load_podcast_feeds_tool(_net_razor_executable())
+
+
 async def build_oris_graph(
     checkpointer: BaseCheckpointSaver | None = None,
 ) -> CompiledStateGraph:

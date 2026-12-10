@@ -8,6 +8,62 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-09 — The web chat uses the router and the specialists
+
+Until now the web chat sent every message as plain chat. It skipped the router,
+could not reach any specialist, and archived nothing for `/recall`. Now each
+message goes through the same graph and router as `oris`.
+
+**A row of buttons replaces slash commands.** Auto is the default and lets the
+router choose. Chat, Research, Recall, Community, Podcasts and Threat Intel
+force a route. Community shows a tick box for X, Hacker News and arXiv.
+Podcasts shows a menu of "All new episodes" and each configured show, with
+nothing to type. Threat Intel shows a warning that indicators may go to outside
+providers and use paid credits.
+
+Buttons were chosen over slash commands because people forget commands, and
+the web site is meant for people who do not use ORIS every day. The router
+still cannot choose Threat Intel, as ADR 001 requires; the button is the
+explicit choice. The picker goes back to Auto after every message. Otherwise a
+Threat Intel choice left in place would spend credits on the next ordinary
+question.
+
+**Community and Podcasts reuse the existing request formats.** Unticking a
+source puts the remaining source words in front of the topic, exactly as
+`/community hn arxiv <topic>` does. A Podcasts choice sends the show's name,
+or nothing for every show, exactly as `/podcasts` does. So the server passes
+the request through unchanged and the graph's own parsing decides. The one
+server addition is a list of show names from Net-Razor's feed list, loaded the
+first time someone picks Podcasts. The feed list holds URLs, and the show name
+is what narrowing matches on.
+
+**A turn streams its progress and can be stopped.** The reply is one JSON
+object per line: each step as it begins, then the outcome. The page shows the
+step and the time taken. Each turn runs as its own task, kept by conversation,
+so a Stop request can cancel it. A second message to a busy conversation is
+refused. Closing the tab does not stop a turn. It finishes, is saved and is
+archived, because work already paid for should not be thrown away.
+
+A stopped turn is not kept in the conversation, the same as a failed one. The
+design first assumed the question would stay, but checking the real saved
+history showed it does not. So the page puts the text back in the box.
+
+**Two ideas were considered and kept as they were.** The router decides before
+answering. Answering first and searching only when unsure was rejected,
+because a local model rarely notices when it does not know. Recall also still
+runs only when a question asks about earlier conversations. Searching the
+archive on every message was rejected, because unrelated old chats then leak
+into new answers.
+
+Answers are labelled with their route, and with "chosen automatically" when
+Auto picked it. They are archived for `/recall` by the same rule as the
+command line. Streaming was checked against a real server, not only the test
+client, because the test client waits for the whole reply. Steps arrived as
+they began. The show menu was checked against the real Net-Razor.
+
+This was the last of the three things the web site needed before the terminal
+interface can be removed. The removal itself is a separate plan item.
+
 ## 2026-12-09 — A failed step no longer crashes the command line
 
 When the model was unreachable, `oris` ended with a Python traceback and the

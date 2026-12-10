@@ -46,6 +46,10 @@ async def _search_not_used() -> BaseTool:
     raise AssertionError("this test should not reach Net-Razor")
 
 
+async def _shows_not_used() -> BaseTool:
+    raise AssertionError("this test should not list the podcast shows")
+
+
 async def _ask(
     client: httpx.AsyncClient, conversation: object, text: str, mode: str = "chat"
 ) -> list[dict[str, Any]]:
@@ -65,6 +69,7 @@ def _visit(
         [], Awaitable[dict[str, BaseTool]]
     ] = _threatsyft_not_used,
     load_search: Callable[[], Awaitable[BaseTool]] = _search_not_used,
+    load_podcast_shows: Callable[[], Awaitable[BaseTool]] = _shows_not_used,
     web_research_graph: Mock | None = None,
     **site: Any,
 ) -> Any:
@@ -91,7 +96,12 @@ def _visit(
             )
             transport = httpx.ASGITransport(
                 app=create_app(
-                    graph, database_path, load_threatsyft, load_search, **site
+                    graph,
+                    database_path,
+                    load_threatsyft,
+                    load_search,
+                    load_podcast_shows,
+                    **site,
                 )
             )
             async with httpx.AsyncClient(
@@ -915,6 +925,34 @@ def test_a_search_asks_for_the_chosen_sources_and_shows_the_whole_answer(
         "days": 30,
         "max_results_per_source": 25,
     }
+
+
+def test_the_podcast_menu_offers_each_configured_show_by_name(
+    tmp_path: Path,
+) -> None:
+    """The menu names the shows Net-Razor is configured with, in its order."""
+
+    @tool("net_razor_podcast_feeds", response_format="content_and_artifact")
+    async def feeds() -> tuple[str, dict[str, Any]]:
+        """Stand in for Net-Razor's feed list."""
+        listing = {
+            "shows": [
+                {"show_title": "Risky Business", "episode_count": 3},
+                {"show_title": "Darknet Diaries", "episode_count": 1},
+            ],
+            "errors": [],
+        }
+        return "", {"structured_content": listing}
+
+    async def load() -> BaseTool:
+        return feeds
+
+    async def visit(client: httpx.AsyncClient) -> Any:
+        return (await client.get("/api/podcasts")).json()
+
+    listed = _visit(tmp_path, _model("unused"), visit, load_podcast_shows=load)
+
+    assert listed == {"shows": ["Risky Business", "Darknet Diaries"]}
 
 
 def test_net_razor_connects_on_the_first_search_and_only_once(tmp_path: Path) -> None:

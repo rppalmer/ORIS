@@ -25,6 +25,8 @@
 }
 
 * { box-sizing: border-box; }
+/* An element a page has hidden stays hidden, whatever its own display rule. */
+[hidden] { display: none !important; }
 body {
   margin: 0;
   background: var(--page);

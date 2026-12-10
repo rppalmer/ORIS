@@ -116,7 +116,13 @@ def _file(path: Path, media_type: str) -> Callable[[Request], FileResponse]:
     """A route that serves one of the site's own files."""
 
     def serve(_request: Request) -> FileResponse:
-        return FileResponse(path, media_type=media_type)
+        # Without this, a browser may keep using an old copy for days after an
+        # update, because a file with no caching rule is guessed to be fresh.
+        # That showed a removed page's link in the menu. "no-cache" still
+        # caches; it only makes the browser ask whether the copy changed.
+        return FileResponse(
+            path, media_type=media_type, headers={"Cache-Control": "no-cache"}
+        )
 
     return serve
 

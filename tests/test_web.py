@@ -567,7 +567,7 @@ def test_the_status_tools_cannot_be_called_as_lookups(tmp_path: Path) -> None:
 
 
 def test_the_pages_and_shared_files_are_served(tmp_path: Path) -> None:
-    """Every page depends on these files existing where the site says they are."""
+    """Every page's files exist where the site says, and are never kept stale."""
     wanted = {
         "/tools": "text/html",
         "/troubleshooting": "text/html",
@@ -586,6 +586,8 @@ def test_the_pages_and_shared_files_are_served(tmp_path: Path) -> None:
     for path, content_type in wanted.items():
         assert responses[path].status_code == 200, path
         assert content_type in responses[path].headers["content-type"], path
+        # An update must reach a browser that has the old copy cached.
+        assert responses[path].headers["cache-control"] == "no-cache", path
 
 
 SCHEDULE = """

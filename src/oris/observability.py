@@ -20,7 +20,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from oris.threat_reports import TIMESTAMP_RESOLUTION_SECONDS, ThreatReport
+from oris.threat_reports import (
+    TIMESTAMP_RESOLUTION_SECONDS,
+    UNKNOWN_THREAD,
+    ThreatReport,
+)
 
 PROJECT_NAME = "oris"
 # One `graph.ainvoke` produces one trace whose root span LangGraph names itself.
@@ -262,13 +266,14 @@ def match_evidence(traces: list[Trace], reports: list[ThreatReport]) -> dict[str
     A report names the conversation it was collected for but not the
     individual turn, so the conversation narrows the candidates and the time
     picks the turn: a report is written during the run that fetched it.
-    Reports written before the conversation was recorded have none to compare,
-    so for them the time is all there is.
+    Some reports have no conversation to compare: ones written before it was
+    recorded, and ones from scheduled runs, which have no conversation and are
+    filed as `no_session`. For those the time is all there is.
     """
     matched = {}
     for trace in traces:
         for report in reports:
-            if report.thread_id not in (None, trace.thread_id):
+            if report.thread_id not in (None, UNKNOWN_THREAD, trace.thread_id):
                 continue
             offset = (report.created_at - trace.started_at).total_seconds()
             # A filename keeps whole seconds, so a report written a fraction of

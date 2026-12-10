@@ -57,6 +57,16 @@ Activity tab, which had shown the same blank rows since the web site launched.
 
 On that real database, the list took 21 ms and one run's steps took 2 ms.
 
+**Scheduled runs' evidence now reaches them.** The same real data showed that
+no scheduled run was ever matched to its evidence. A scheduled run has no
+conversation. Its trace records that as an empty value, and its report file
+records it as `no_session`. The matching treated only a report with no
+conversation recorded as matching any run, so the two never met. Reports filed
+as `no_session` are now matched by time alone, like those older reports. On the
+real data, a podcast run from 5 October now finds its transcripts. This fixes
+the terminal interface too, which shared the same rule. This was committed
+separately from the page.
+
 Three new web tests cover the list and its conversation filter, a run's steps,
 prompt and evidence, and the service cards. One trace test covers leaving out
 tool calls. With the evidence matching disabled, the list test fails.

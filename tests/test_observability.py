@@ -6,11 +6,13 @@ from pathlib import Path
 from phoenix_fixture import write_trace
 
 from oris.observability import (
+    match_evidence,
     recent_traces,
     spans_for_trace,
     system_prompts_for_trace,
     trace_count,
 )
+from oris.threat_reports import ThreatReportStore
 
 FIRST = datetime(2026, 8, 12, 2, 4, 29, tzinfo=UTC)
 SECOND = datetime(2026, 8, 12, 3, 0, 0, tzinfo=UTC)
@@ -131,3 +133,27 @@ def test_the_prompt_returned_is_the_one_the_model_was_given(tmp_path: Path) -> N
 def test_a_run_without_model_calls_reports_no_prompts(tmp_path: Path) -> None:
     """An empty list is the honest answer; an invented prompt would not be."""
     assert system_prompts_for_trace(_store(tmp_path), "bbb") == []
+
+
+def test_a_scheduled_runs_evidence_is_matched_to_it(tmp_path: Path) -> None:
+    """A scheduled run has no conversation, in its trace or in its report."""
+    database_path = tmp_path / "phoenix.db"
+    write_trace(
+        database_path,
+        trace_id="job",
+        request="podcasts",
+        thread_id="",
+        started_at=FIRST,
+        elapsed_seconds=137,
+    )
+    store = ThreatReportStore(tmp_path / "evidence", 30)
+    report = store.save(
+        "podcasts",
+        {"episodes": []},
+        thread_id="",
+        now=FIRST.replace(minute=6, second=46),
+    )
+
+    matched = match_evidence(recent_traces(database_path), store.recent())
+
+    assert matched == {"job": report.report_id}

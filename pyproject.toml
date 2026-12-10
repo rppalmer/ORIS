@@ -35,18 +35,11 @@ dependencies = [
 
 [project.scripts]
 oris = "oris.cli:main"
-oris-tui = "oris.tui:main"
 oris-web = "oris.web:main"
 oris-run-scheduled = "oris.scheduled_runs:main"
 oris-scheduler = "oris.scheduler:main"
 oris-phoenix = "oris.phoenix:main"
 orisctl = "oris.launch_agent:main"
-
-# Optional on purpose. The terminal interface is an alternative front end over
-# the same graph, so an install that only wants the `oris` command should not
-# have to carry Textual.
-[project.optional-dependencies]
-tui = ["textual>=0.80"]
 
 [dependency-groups]
 dev = [

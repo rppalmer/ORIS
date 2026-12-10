@@ -1,4 +1,4 @@
-"""Tests for the command vocabulary both front ends read."""
+"""Tests for the command vocabulary the command line reads."""
 
 import io
 import json
@@ -76,11 +76,10 @@ def test_an_unknown_slash_command_is_refused_rather_than_routed() -> None:
 
 
 def test_the_interface_handled_commands_are_named_not_matched_twice() -> None:
-    """Both front ends make these same five distinctions.
+    """The commands the command line answers itself are told apart by name.
 
-    Written out separately they agreed until one changed: the terminal
-    interface accepted `/quit` and the command line did not, which is exactly
-    the drift a shared vocabulary exists to prevent.
+    `/quit` is an alias for `/exit`. It exists because an earlier interface
+    accepted it and the command line did not, and people type both.
     """
     assert read_command("/help") == SelfHandled("help")
     assert read_command("/session") == SelfHandled("session")

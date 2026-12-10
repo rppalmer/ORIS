@@ -3,8 +3,7 @@
 Separate from the graph on purpose. Both front ends render this — chat writes
 it into a message, the scheduler writes it into a report — and neither of them
 should have to import the specialist to do it. The specialist reaches Net-Razor
-over MCP, and importing that module pulls the MCP client in behind it; the
-terminal interface has a test asserting it does not.
+over MCP, and importing that module pulls the MCP client in behind it.
 
 Two copies of a phrase like "transcribed by ORIS earlier" drift until they
 contradict each other, so there is one copy and it lives here.

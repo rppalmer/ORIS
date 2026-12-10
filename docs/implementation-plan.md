@@ -58,27 +58,22 @@ about "schedules" reaches a document that says "scheduled". Direct chat
 leads with the answer and expands only when depth is requested — a prompt-only
 behaviour, with no output truncation or graph change.
 
-There are three front ends over that one graph. The command line is the floor: it
+There are two front ends over that one graph. The command line is the floor: it
 has no optional dependency, works over a plain SSH session, and is what a piped
-or scripted run gets. The tabbed terminal interface adds session switching,
-deletion, and an activity view built from the traces Phoenix already collected;
-`textual` stays an optional extra. Neither of those two owns behaviour the other
-lacks — the command vocabulary, the reading of a typed line, the command
-reference, the turn runner, and the rule for what gets archived are each defined
-once and used by both.
+or scripted run gets.
 
-The web site is the third, and the interface ORIS is moving towards. It is not a
-copy of the terminal interface. It is being built one feature at a time and
-serves the trusted local network with no login. So far it has chat through the router,
-with a picker for Auto, Chat, Research, Recall, Community, Podcasts and
-Threat Intel, and `/recall` archiving, beside a list
-of every saved conversation that can open or delete one, and a tools
-page that looks up indicators, CVEs and threat actors through ThreatSyft without
-involving the model, a search page over Hacker News, X, arXiv and GitHub through
-Net-Razor, also without the model, a troubleshooting page showing service and
-ThreatSyft status and what each traced run did, and a page of scheduled jobs, past runs and their reports, with a button to
-run a job now. The
-terminal interface stays until a decision is made to remove it.
+The web site is the other, and the interface ORIS is moving towards. It is being
+built one feature at a time and serves the trusted local network with no login.
+It has chat through the router, with a picker for Auto, Chat, Research, Recall,
+Community, Podcasts and Threat Intel, and `/recall` archiving. Beside the chat
+is a list of every saved conversation, which can open or delete one. Other pages
+look up indicators, CVEs and threat actors through ThreatSyft without the model,
+search Hacker News, X, arXiv and GitHub through Net-Razor, show service and
+ThreatSyft status and what each traced run did, and list scheduled jobs, past
+runs and their reports, with a button to run a job now. The turn runner, the
+progress labels and the rule for what gets archived are defined once and used
+by both front ends. A tabbed terminal interface, `oris-tui`, was removed on
+2026-12-09 once the web site covered it.
 
 Local Phoenix tracing, the project-owned APScheduler runtime, and scheduled run
 history are working. The scheduler can run Web Research or Podcast
@@ -573,21 +568,10 @@ that has never successfully run would be scheduling a guess.
 
 ### Interfaces
 
-- [ ] **Remove the terminal interface.** The web site now covers what
-  `oris-tui` was kept for: the session list, the troubleshooting page and the
-  specialists in chat were all finished on 2026-12-09. Removing it means
-  deleting the module and its tests, the `tui` extra and the `oris-tui` script,
-  their lock entries, code only the terminal interface used (such as its own
-  copy of the Phoenix check), every mention in the documentation, and the
-  `--extra tui` deploy step. Exporting a run's activity and exporting evidence
-  to a file are not carried over to the web site, because anything on a web page
-  can be copied. Not started; wait for the go-ahead.
-
 - [ ] **Open any stored evidence report from the web site.** Not urgent. The
   Troubleshooting page only reaches evidence through the newest 50 traced
   runs. `/threat show <id> [source]` can open any report still kept, and narrow
-  it to one provider. The command line keeps doing this, so it does not hold up
-  removing the terminal interface.
+  it to one provider. Until then, the command line does this.
 
 - [x] Add schedule management to the terminal interface. Done
   2026-09-05: `/schedule` lists the jobs in `schedules.toml` with the date and
@@ -912,8 +896,9 @@ treated as accepted precedent.
 
   Net-Razor needs `uv sync --extra whisper`; a plain sync drops the extra and
   breaks transcription silently, at the first episode without a publisher
-  transcript, in the middle of an unattended run. ORIS needs `--extra tui`, or
-  `textual` is removed and `oris-tui` will not start.
+  transcript, in the middle of an unattended run. (ORIS then needed
+  `--extra tui` too; the terminal interface it served was removed on
+  2026-12-09, and a plain `uv sync` is now right.)
 
   Only the scheduler was restarted. No MCP server needed it and none of them is
   a daemon: the official adapter spawns a fresh stdio subprocess per tool call

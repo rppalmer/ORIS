@@ -10,7 +10,6 @@ from oris.observability import (
     recent_traces,
     spans_for_trace,
     system_prompts_for_trace,
-    trace_count,
 )
 from oris.threat_reports import ThreatReportStore
 
@@ -90,7 +89,6 @@ def test_a_direct_tool_call_is_not_listed_as_a_run(tmp_path: Path) -> None:
         "bbb",
         "aaa",
     ]
-    assert trace_count(database_path) == 2
 
 
 def test_started_at_is_timezone_aware_although_phoenix_stores_naive(

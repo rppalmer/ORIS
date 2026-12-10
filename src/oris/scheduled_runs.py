@@ -228,8 +228,8 @@ async def run_scheduled_job_async(
 
     Asynchronous all the way down so that a caller can stop it. Both paths
     ultimately await a graph, and an `asyncio.run` in the middle of that turned
-    the whole job into one uninterruptible block: the terminal interface had to
-    run it on a thread, and Python cannot interrupt a thread. Awaiting instead
+    the whole job into one uninterruptible block: an interface had to run it on
+    a thread, and Python cannot interrupt a thread. Awaiting instead
     means cancellation reaches the graph and the record says cancelled.
     """
     if isinstance(job, WebResearchScheduledJob):
@@ -261,10 +261,10 @@ def _resolve_job(
 ) -> tuple[ConfiguredScheduledJob, str]:
     """Find one runnable job by name, or say why it is not one.
 
-    Naming a job and running it is wanted from three places -- the command
-    line, the terminal interface, and the CLI -- and each of them was one
-    plausible re-derivation away from disagreeing about what "unknown job"
-    means or whether a disabled job runs when asked for directly. It does not:
+    Naming a job and running it is wanted from several places -- the command
+    line, the web site's Run now button, and `oris-run-scheduled` -- and each
+    was one plausible re-derivation away from disagreeing about what "unknown
+    job" means or whether a disabled job runs when asked for directly. It does not:
     disabled is a statement about the job, not about the scheduler.
     """
     schedule_config = load_schedule_config(schedule_file)

@@ -174,27 +174,6 @@ def newest_trace_at(database_path: Path) -> datetime | None:
     return _utc(row[0]) if row and row[0] else None
 
 
-def trace_count(database_path: Path) -> int:
-    """Return how many graph runs the store holds, across every session."""
-    with _connect(database_path) as con:
-        if con is None:
-            return 0
-        try:
-            row = con.execute(
-                """
-                SELECT count(*) FROM traces t
-                  JOIN projects p ON p.id = t.project_rowid
-                  JOIN spans root
-                    ON root.trace_rowid = t.id AND root.parent_id IS NULL
-                 WHERE p.name = ? AND root.name = ?
-                """,
-                (PROJECT_NAME, ROOT_SPAN_NAME),
-            ).fetchone()
-        except sqlite3.Error:
-            return 0
-    return int(row[0]) if row else 0
-
-
 def recent_traces(
     database_path: Path,
     limit: int = 50,

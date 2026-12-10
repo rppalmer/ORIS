@@ -262,7 +262,7 @@ def test_a_turn_with_no_typed_question_is_still_archived(tmp_path: Path) -> None
     An archive document must have a title, and this turn has no question to
     take one from. Empty failed validation, so the turn went unarchived and the
     exception surfaced after the answer was already on screen — which took the
-    terminal interface down with it until that path was guarded.
+    interface down with it until that path was guarded.
     """
     repository = KnowledgeRepository(tmp_path / "knowledge.sqlite")
 

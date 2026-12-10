@@ -1,21 +1,12 @@
-"""The command vocabulary and its reading, shared by every front end.
+"""The command line's typed commands, and the labels both interfaces show.
 
-Two interfaces accept the same typed commands. Keeping the table, the parse,
-and the one reference both of them print here means a new specialist appears in
-both by editing one place, and neither interface can quietly drift into
-supporting a command the other does not.
-
-What each interface then *does* about a command is its own: the command line
-prints, the terminal interface writes to a log and opens panes. This module
-decides what was asked for and stops there. The single exception is the command
-reference itself and the scheduled-run listing, which both render identically
-from the same tables — building the reference twice was how the reason for
-using `Text` ended up recorded in only one of them, and a listing whose
-truncation notice appeared in one interface and not the other would be the
-same mistake with worse consequences.
+The command line reads slash commands; the web site offers the same choices as
+buttons instead. What a command means is decided here, and what the command
+line does about it is decided in `cli.py`. The progress labels at the end of
+this module are shared: the web chat names each step with the same words, so
+the two interfaces describe a running turn alike.
 """
 
-import asyncio
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -265,7 +256,7 @@ def read_command(query: str) -> Routed | SelfHandled | Rejected:
 
 
 def command_table(command: str = "") -> Table:
-    """Build the command reference both interfaces show at startup and on `/help`.
+    """Build the command reference `oris` shows at startup and on `/help`.
 
     Naming a command narrows the table to that command's own lines. `/threat`
     has two of them, one for the lookup and one for `/threat show`, and both
@@ -502,10 +493,6 @@ def run_job_now(
 ) -> RenderableType:
     """Run one scheduled job on demand and say where its report landed.
 
-    A job takes minutes and calls live providers, so both interfaces have to
-    keep it off whatever thread is drawing the screen. What they share is this:
-    what counts as a bad job name, and what a person is told afterwards.
-
     A failure is reported rather than raised. Asking for a run by hand is
     usually how someone checks whether a job works at all, and losing the
     interface is the least useful possible answer to "it does not".
@@ -516,31 +503,6 @@ def run_job_now(
         record = run_job_by_id(job_id, schedule_file=path)
     except UnknownScheduledJob as error:
         return Text(str(error), style="yellow")
-    except Exception as error:  # noqa: BLE001 - a failed job is not a crash
-        return Text(f"{job_id} failed: {type(error).__name__}: {error}", style="red")
-    return _job_outcome(job_id, record)
-
-
-async def run_job_now_async(
-    job_id: str,
-    *,
-    path: Path = DEFAULT_SCHEDULE_FILE,
-) -> RenderableType:
-    """Run one scheduled job from inside a running event loop.
-
-    The awaitable half of `run_job_now`, so an interface can stop it. A
-    cancellation is deliberately not caught here: the job writes its own
-    record saying it was cancelled, and the caller that asked for the stop is
-    the one that should say so on screen.
-    """
-    from oris.scheduled_runs import UnknownScheduledJob, run_job_by_id_async
-
-    try:
-        record = await run_job_by_id_async(job_id, schedule_file=path)
-    except UnknownScheduledJob as error:
-        return Text(str(error), style="yellow")
-    except asyncio.CancelledError:
-        raise
     except Exception as error:  # noqa: BLE001 - a failed job is not a crash
         return Text(f"{job_id} failed: {type(error).__name__}: {error}", style="red")
     return _job_outcome(job_id, record)

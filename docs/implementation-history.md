@@ -8,6 +8,38 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-09 — The terminal interface is removed
+
+`oris-tui`, the tabbed terminal interface, is gone. ORIS now has two front ends:
+the `oris` command line and the web site.
+
+The terminal interface was the main way to use ORIS from 2026-09-05. It added
+session switching and deletion, and an activity view built from Phoenix traces,
+to what the command line could do. From 2026-11-08 the web site became the
+interface ORIS was moving towards. Keeping both meant every feature had to be
+built twice or the two drifted apart, and the terminal interface carried the
+`textual` dependency and an install step (`uv sync --extra tui`) that was easy
+to forget. Forgetting it silently uninstalled Textual on the next plain sync.
+
+It was removed only after a feature-by-feature check found every function
+either covered by the web site or deliberately dropped. That work is in the
+three entries below. The command line still runs every slash command, including
+`/threat show`, `/threat export` and `/schedule run`.
+
+What went with it:
+
+- the module, its 55 tests, the `oris-tui` script and the `tui` extra, which
+  took Textual and four packages only it needed out of the lock file;
+- `run_job_now_async`, `trace_count`, `set_active_session` and the MCP log-file
+  setting, which nothing else used;
+- the README section, the SSH note that used it, and the `--extra tui` step in
+  the install instructions.
+
+`~/.oris/data/current_session` stays, because `oris` still resumes the last
+conversation at startup. `~/.oris/artifacts/exports/` stays for `/threat
+export`. Anything previously exported there from the terminal interface's
+activity view is left alone.
+
 ## 2026-12-09 — Conversations are named by the model
 
 Conversations used to be listed by their most recent request, which often reads

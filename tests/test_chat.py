@@ -312,7 +312,7 @@ def test_oris_passes_a_resolved_follow_up_to_research() -> None:
 
 
 def test_a_streamed_turn_returns_a_failed_step_instead_of_raising_it() -> None:
-    """The command line and terminal interface stream every turn.
+    """The command line and the web chat stream every turn.
 
     A failed step must come back as the error handler's result, the same as it
     does from `invoke`, so an unreachable model ends the turn with a short

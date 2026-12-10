@@ -6,7 +6,7 @@ questions and scheduled research with predictable workflows, cited evidence,
 durable local history, and local traces that make its activity easy to inspect.
 
 The current application is a local assistant and web researcher, usable from a
-plain command line, a tabbed terminal interface, or a simple web site. It can
+plain command line or a simple web site. It can
 chat directly, research the open web, collect community and preprint
 information from X, Hacker News and arXiv, summarize recent episodes from
 configured podcast feeds, and search earlier conversations and scheduled
@@ -94,14 +94,14 @@ history and knowledge index are live.
 | `LOCAL_TRACING_ENABLED` | Set to `true` only when local Phoenix tracing is wanted |
 | `LANGSMITH_TRACING` | Must stay `false`; a true value is rejected at startup |
 | `PHOENIX_COLLECTOR_ENDPOINT` | Where traces are sent; the Phoenix UI address is derived from it (default `http://127.0.0.1:6006/v1/traces`) |
-| `PHOENIX_WORKING_DIR` | Where Phoenix keeps its data; the terminal interface and the web site's Troubleshooting page read traces from here (default `~/.oris/traces/phoenix`) |
+| `PHOENIX_WORKING_DIR` | Where Phoenix keeps its data; the web site's Troubleshooting page reads traces from here (default `~/.oris/traces/phoenix`) |
 | `ORIS_CHECKPOINT_DB_PATH` | Conversation state (default `~/.oris/data/checkpoints.sqlite`) |
 | `ORIS_KNOWLEDGE_DB_PATH` | The `/recall` archive (default `~/.oris/data/knowledge.sqlite`) |
 | `ORIS_THREAT_REPORT_DIR` | Stored Threat Intel evidence (default `~/.oris/artifacts/threat`) |
 
 Every storage path already defaults to somewhere under `~/.oris` and needs no
 configuration; the last four exist to point an installation at directories it
-already has. A leading `~` is expanded. Exported activity is always written to
+already has. A leading `~` is expanded. `/threat export` always copies to
 `~/.oris/artifacts/exports` and does not follow `ORIS_THREAT_REPORT_DIR`.
 
 ## Installing on another machine
@@ -117,7 +117,7 @@ git clone https://github.com/rppalmer/net-razor.git
 git clone https://github.com/rppalmer/ORIS.git
 
 cd ~/Projects/net-razor && uv sync --extra whisper
-cd ~/Projects/ORIS && uv sync --extra tui
+cd ~/Projects/ORIS && uv sync
 ```
 
 `uv` fetches the pinned Python. `ffmpeg` and the `whisper` extra are only needed
@@ -174,16 +174,16 @@ record, not as part of routine setup.
 ### Remote use
 
 The [web site](#web-site) is the one interface you connect to over the network.
-The two terminal front ends talk to a local SQLite database, so using them from
-another machine means an SSH session:
+The command line talks to a local SQLite database, so using it from another
+machine means an SSH session:
 
 ```shell
 ssh <host> -t 'tmux new -A -s oris'
-cd ~/Projects/ORIS && uv run oris-tui
+cd ~/Projects/ORIS && uv run oris
 ```
 
-`textual` renders fully over SSH. `tmux new -A` reattaches to the same session
-each time, so a dropped connection does not kill a long turn.
+`tmux new -A` reattaches to the same session each time, so a dropped connection
+does not kill a long turn.
 
 ## Use the assistant
 
@@ -192,9 +192,6 @@ Start the command-line interface from the project root:
 ```shell
 uv run oris
 ```
-
-There is also a tabbed terminal interface over the same graph; see
-[Terminal interface](#terminal-interface).
 
 Ordinary messages use the constrained router. These commands bypass it when
 you want an explicit path:
@@ -247,15 +244,14 @@ re-clone and is the same data whatever directory ORIS was started in:
 - `~/.oris/data/knowledge.sqlite` indexes successful chats and scheduled reports
   for `/recall`.
 - `~/.oris/artifacts/threat/` contains full Threat Intel evidence reports, named
-  `<timestamp>-<id>-<subject>-<conversation>.json`. Deleting a conversation in
-  the terminal interface or on the web site deletes the reports it produced. Otherwise they are
+  `<timestamp>-<id>-<subject>-<conversation>.json`. Deleting a conversation on
+  the web site deletes the reports it produced. Otherwise they are
   deleted after `ORIS_THREAT_REPORT_RETENTION_DAYS` (default 30); copy one
   elsewhere to keep it. The sweep runs when a report is written.
-- `~/.oris/artifacts/exports/` contains activity exported from the terminal
-  interface.
+- `~/.oris/artifacts/exports/` contains evidence reports copied there by
+  `/threat export`.
 - `~/.oris/traces/phoenix/` contains local Phoenix data when tracing is enabled.
-  The terminal interface and the web site read `phoenix.db` from here,
-  read-only.
+  The web site reads `phoenix.db` from here, read-only.
 
 Two directories stay in the checkout, because they belong to the project rather
 than to you and are read alongside `schedules.toml` and `evaluations/`:
@@ -444,8 +440,8 @@ automatically" when Auto picked it. Answers are added to the `/recall` archive,
 as they are from `oris`.
 
 Each conversation has its own address, so refreshing keeps your place, and
-**New chat** starts another. Conversations are saved with the ones from `oris`
-and `oris-tui`, so all of them appear in the list beside the chat, newest first.
+**New chat** starts another. Conversations are saved with the ones from `oris`,
+so all of them appear in the list beside the chat, newest first.
 Opening one from the list continues it here.
 
 After a new conversation's first answer, the model gives it a short name, such
@@ -536,57 +532,7 @@ in, so start `oris-web` from the project folder.
 Activity reads Phoenix's database directly and read-only, so it works even when
 Phoenix is stopped, as long as tracing has been on at some point.
 
-## Terminal interface
-
-A tabbed terminal interface runs the same graph as `oris`, parses the same
-commands, and writes to the same archive. It is an alternative front end, not a
-second application.
-
-```shell
-uv sync --extra tui
-uv run oris-tui
-```
-
-**Chat** is the working surface: past sessions on the left, named as in the
-web chat, and the conversation on the right. Selecting a session replays it and continues it, and that choice is
-written to `data/current_session`, so `oris` and `oris-tui` resume the same
-conversation. The up arrow recalls earlier requests from the session itself.
-
-`d` deletes the highlighted session after a confirmation that states what goes:
-the conversation *and* every answer it contributed to `/recall`, since a
-searchable answer belonging to a conversation that no longer exists is not what
-deleting a conversation means. It cannot be undone. Phoenix traces are not
-touched — they are Phoenix's data, under its own 14-day retention, and ORIS only
-ever reads them. Deleting the session you are in starts a fresh one. The command
-line has no equivalent; it has no list to select from.
-
-**Activity** answers what a turn actually did, from the traces Phoenix already
-collected: which node ran, how deeply nested, how long it took, and how many
-tokens it spent. It lists the current session's runs by default.
-
-| Key | Action |
-| --- | --- |
-| `F1` / `F2` | Chat / Activity |
-| `d` | Delete the highlighted session (Chat tab, after confirming) |
-| `F5` | Reload traces |
-| `a` | Toggle between this session and every session |
-| `p` | Show the system prompt each model call in the selected run was given |
-| `e` | Open the full JSON evidence behind the selected run |
-| `x` | Export the visible activity to `artifacts/exports/` as JSON |
-| `Ctrl+Q` | Quit |
-
-The activity keys work only on the Activity tab and are hidden from the footer
-elsewhere, so evidence has exactly one home. `/threat show [id]` still works
-from the chat box, but it answers by switching to Activity and opening the
-viewer there. The prompt shown by `p` is
-the one that reached the model, after substitution — not the file in
-`src/oris/prompts/`. Evidence is matched to a run by the conversation it names
-and when it was written, so `e` is only offered on runs that stored some.
-
-Activity needs Phoenix's database, not a running Phoenix: it reads
-`~/.oris/traces/phoenix/phoenix.db` directly, read-only. With tracing off the tab
-explains that instead of failing, and chat is unaffected. `textual` stays an
-optional extra, so an install without it is unchanged.
+## LangGraph development server
 
 `langgraph.json` exposes `oris`, `web_research`, and
 `community_research` for local LangGraph development-server or Studio use. The

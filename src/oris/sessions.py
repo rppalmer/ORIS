@@ -149,17 +149,6 @@ def start_new_session(path: Path) -> str:
     return session_id
 
 
-def set_active_session(path: Path, session_id: str) -> str:
-    """Continue an existing conversation, and keep continuing it after a restart.
-
-    Choosing a session from a list is a decision about which conversation is
-    current, so it belongs in the same pointer `/new` writes. Otherwise the
-    choice silently expires when the process does.
-    """
-    _write_active_session_id(path, session_id)
-    return session_id
-
-
 def load_or_create_session(path: Path) -> str:
     """Resume the persisted session or create one on first use."""
     if not path.exists():

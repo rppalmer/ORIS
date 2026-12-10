@@ -1007,6 +1007,27 @@ treated as accepted precedent.
   chosen should also cover Phoenix, and could let the troubleshooting page
   offer a restart.
 
+- [ ] **Make oMLX updates as simple as the app intends.** Added 2026-12-09.
+  Not urgent. oMLX runs as a system service under the `bot` account. That
+  setup had two goals: serve with nobody logged in, and run with least
+  privilege. Both still matter. But it breaks oMLX's own update path, and
+  that has now caused trouble twice.
+
+  The tray icon's updater cannot be used, because the GUI app no longer runs
+  the server. A manual update has hidden traps. A Safari download carries a
+  quarantine flag. If the service starts from that copy before the flag is
+  cleared, macOS holds it behind a first-launch prompt that nobody can see,
+  and it hangs silently until a reboot. Replacing the app while the old
+  server runs also breaks it. A script, `~/update-omlx.sh` on the admin
+  account, does the steps in order, but Ryan forgets it exists. On
+  2026-12-09 the 0.8.5 update was installed the usual way before the
+  reminder came.
+
+  Look for a setup where updating oMLX is one obvious step that cannot leave
+  it broken. Keep serving at boot with nobody logged in, and keep least
+  privilege where it costs little. Consider this together with the item
+  above, since both come from the same choice to run as system services.
+
 - [x] **Give the scheduler one event loop for its lifetime.** Done 2026-09-19.
   It ran a `BackgroundScheduler` and wrapped each job in `asyncio.run`, so
   every firing got a loop that closed when the job ended, inside a process

@@ -8,6 +8,49 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-09 — A failed step no longer crashes the command line
+
+When the model was unreachable, `oris` ended with a Python traceback and the
+session closed. It now shows a short message, such as "Request routing failed:
+Connection error.", and returns to the prompt. The terminal interface showed
+the raw error in the same situation and now gets the short message too.
+
+**The cause was a LangGraph bug, fixed by upgrading LangGraph.** Every ORIS
+node has an `error_handler`, LangGraph's documented way to deal with a failed
+step. It records the failure and removes the failed request from the
+conversation. Calling the graph with `ainvoke` always worked. Streaming it
+with `subgraphs=True`, which the command line and the terminal interface use to
+show progress, raised the original error anyway. The earlier note blamed
+`subgraphs=True`, but the real trigger was wider. The `messages` and `custom`
+stream modes had the same fault, because all three switch on LangGraph's
+stream-while-running path. On that path, the runner marked the error as
+handled, but a cleanup step at the end of the stream ignored the mark and
+raised it again. LangGraph 1.2.18 fixed this ("let error_handler recover on
+every path", langgraph#9408). Each version from 1.2.10 to 1.2.25 was tried
+against the same reproduction: 1.2.17 and older crash, 1.2.18 and newer do not.
+
+**The alternative was rejected.** The plan had proposed catching the error in
+ORIS's own turn runner and turning it into a failure result. That would have
+been ORIS code doing what LangGraph's error handler already does, and the
+project's rules prefer the official component. Upgrading removed the cause.
+
+The minimum is now `langgraph>=1.2.18`, and the lock file moved from 1.2.9 to
+1.2.25. That is the newest 1.2.x release, chosen over 1.3.0 to keep the change
+small. Three related LangGraph packages moved with it. No new package was
+added. The full test suite passes on the new version.
+
+**Scheduled jobs were never affected.** The plan asked whether they were. They
+call specialists with `ainvoke`, which never took the faulty path.
+
+The turn runner had no test of its own, which is how this went unnoticed. Every
+failure test called the graph directly. A new test sends a failing step
+through the turn runner and expects the failure result. It fails on LangGraph
+1.2.9 and passes on 1.2.25. Run for real against a dead model address, `oris`
+showed the short message and exited normally on `/exit`.
+
+After pulling, run `uv sync --extra tui` on the mini, so the new LangGraph is
+installed, then restart the scheduler.
+
 ## 2026-12-09 — A Troubleshooting page replaces the Status page
 
 The web site's Status page became Troubleshooting, the last link in the menu.

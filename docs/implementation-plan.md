@@ -571,18 +571,6 @@ that has never successfully run would be scheduling a guess.
 
 ### Interfaces
 
-- [ ] Stop a failed step from crashing the `oris` command line. If the model is
-  unreachable, `oris` exits with a Python traceback and the session ends. This
-  was reproduced on 2026-11-08 by pointing it at a dead address. The shared turn
-  runner streams with `subgraphs=True`, and with that option on LangGraph raises
-  the error to the caller even after the graph's own error handler has dealt with
-  it. The command line does not catch it. The terminal interface does, but shows
-  the raw error instead of the short message. The web chat does not use the turn
-  runner. The fix is to catch the error in the turn runner and return the same
-  failure result both interfaces already know how to show. Whether scheduled jobs
-  are affected has not been checked, and neither has whether this is a LangGraph
-  bug.
-
 - [ ] **Specialists in the web chat, chosen by the router or a mode picker.**
   Today the web chat sends every message as plain chat, which skips the router.
   It should send ordinary messages through the router instead, as the command
@@ -614,10 +602,11 @@ that has never successfully run would be scheduling a guess.
   about earlier conversations or reports. It does not search the archive on
   every message, because unrelated old chats then leak into new answers.
 
-  This depends on the item above about failed steps. Showing progress from
-  inside a specialist needs the streaming option that currently re-raises
-  errors. Check LangGraph's documented way to stream progress to a browser
-  before choosing how to send it.
+  Showing progress from inside a specialist needs LangGraph's streaming with
+  `subgraphs=True`. That used to re-raise a failed step even after its error
+  handler had dealt with it, which was fixed by upgrading LangGraph on
+  2026-12-09. Check LangGraph's documented way to stream progress to a
+  browser before choosing how to send it.
 
   This item is the last thing standing between the web site and removing the
   terminal interface. The session list and the troubleshooting page, the other

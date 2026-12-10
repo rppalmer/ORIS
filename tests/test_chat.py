@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
@@ -13,6 +14,7 @@ from oris.chat import (
     LazyMCPSpecialist,
     RoutingDecision,
     create_oris_graph,
+    run_turn,
     split_community_sources,
 )
 from oris.knowledge import KnowledgeDocument
@@ -296,6 +298,34 @@ def test_oris_passes_a_resolved_follow_up_to_research() -> None:
     web_research_graph.ainvoke.assert_called_once_with(
         {"query": "What is today's weather for ZIP code 48383?"}
     )
+
+
+def test_a_streamed_turn_returns_a_failed_step_instead_of_raising_it() -> None:
+    """The command line and terminal interface stream every turn.
+
+    A failed step must come back as the error handler's result, the same as it
+    does from `invoke`, so an unreachable model ends the turn with a short
+    message instead of ending the session with a traceback.
+    """
+    model = Mock()
+    model.invoke.side_effect = ConnectionError("model unreachable")
+    graph = create_oris_graph(
+        Mock(), Mock(), Mock(), model, checkpointer=InMemorySaver()
+    )
+    steps: list[str] = []
+
+    result = asyncio.run(
+        run_turn(
+            graph,
+            {"messages": [HumanMessage(content="Hello")], "mode": "chat"},
+            {"configurable": {"thread_id": "t"}},
+            on_step=steps.append,
+        )
+    )
+
+    assert result["request_succeeded"] is False
+    assert result["request_error"] == "Direct chat failed: model unreachable"
+    assert "direct_chat" in steps
 
 
 def test_oris_closes_a_router_failure() -> None:

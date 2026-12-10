@@ -16,7 +16,9 @@ dependencies = [
     "langchain-core>=1.5.0",
     "langchain-mcp-adapters>=0.3.2,<0.4",
     "langchain-openai>=1.4.0",
-    "langgraph>=1.2,<2.0",
+    # 1.2.18 fixed a failed node being re-raised from a stream even after its
+    # error_handler had dealt with it, which crashed the command line.
+    "langgraph>=1.2.18,<2.0",
     "langgraph-checkpoint-sqlite>=3.0,<4.0",
     # Imported directly to turn answers into safe HTML for the web site. Already
     # present under rich; named here because the package imports it.

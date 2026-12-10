@@ -416,9 +416,12 @@ box choose how:
 - **Recall** searches answers ORIS has given before.
 - **Community** searches a week of X, Hacker News and arXiv. A tick box for
   each lets you leave some out.
-- **Podcasts** catches up on new episodes, from every show or from one chosen
-  in its menu, so there is nothing to type. The menu asks Net-Razor for the
-  show names. If that fails, it still offers all new episodes.
+- **Podcasts** has two menus and nothing to type. The first chooses what to do:
+  catch up on new episodes, summarise episodes already caught up on again, or
+  list your shows with how many episodes each has and whether it needs
+  transcribing. The second chooses all shows or one. These are the same as
+  `/podcasts`, `/podcasts summarize_prev` and `/podcasts list`. The show menu
+  asks Net-Razor for the show names. If that fails, it still offers all shows.
 - **Threat Intel** looks things up with ThreatSyft, as `/threat` does. It warns
   that any indicator in the message may be sent to outside providers and use
   paid credits. The router never picks Threat Intel; only this button does.

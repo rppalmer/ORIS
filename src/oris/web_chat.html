@@ -175,7 +175,12 @@
         <label><input type="checkbox" id="raw"> Raw evidence report</label>
       </div>
       <p id="shows" hidden>
-        <label>Show <select id="show"><option value="">All new episodes</option></select></label>
+        <label><select id="podcast-action" aria-label="What to do">
+          <option value="">Catch up on new episodes</option>
+          <option value="summarize_prev">Summarise episodes again</option>
+          <option value="list">List my shows</option>
+        </select></label>
+        <label>Show <select id="show"><option value="">All shows</option></select></label>
         <span id="shows-note" class="error"></span>
       </p>
     </div>
@@ -258,6 +263,11 @@
   // reaching Net-Razor is slow and most messages never need them.
   const shows = document.querySelector("#shows");
   const showMenu = document.querySelector("#show");
+  const podcastAction = document.querySelector("#podcast-action");
+  // Listing the shows is about every show, so the show menu has no say in it.
+  podcastAction.addEventListener("change", () => {
+    showMenu.disabled = podcastAction.value === "list";
+  });
   let showsAsked = false;
   async function listShows() {
     if (showsAsked) return;
@@ -266,7 +276,7 @@
     const body = await response?.json().catch(() => ({}));
     if (!response?.ok) {
       document.querySelector("#shows-note").textContent =
-        "Could not list the shows; all new episodes still works.";
+        "Could not list the shows; all shows still works.";
       return;
     }
     for (const title of body.shows) showMenu.add(new Option(title, title));
@@ -419,7 +429,12 @@
     const mode = chosenMode();
     const podcasts = mode === "podcast_catch_up";
     // An empty Podcasts request is the ordinary catch-up across every show.
-    const text = podcasts ? showMenu.value : box.value.trim();
+    // Read the same way as `/podcasts [list|summarize_prev] [show]`.
+    const text = podcasts
+      ? (podcastAction.value === "list"
+        ? "list"
+        : [podcastAction.value, showMenu.value].filter(Boolean).join(" "))
+      : box.value.trim();
     if ((!text && !podcasts) || busy) return;
     // Community reads the sources off the front of the request, as `/community`
     // does. All three ticked is its default, so nothing is added.
@@ -436,7 +451,10 @@
     box.value = "";
     fitBox();
     setBusy(true);
-    addRequest(podcasts ? `Podcasts: ${showMenu.selectedOptions[0].text}` : text);
+    const podcastLabel = podcastAction.value === "list"
+      ? podcastAction.selectedOptions[0].text
+      : `${podcastAction.selectedOptions[0].text} · ${showMenu.selectedOptions[0].text}`;
+    addRequest(podcasts ? `Podcasts: ${podcastLabel}` : text);
     if (!podcasts) sent.push(text);
     recalled = null;
     const thinking = add("thinking", () => {});
@@ -500,6 +518,8 @@
     document.querySelector("[name=mode][value=auto]").checked = true;
     document.querySelector("[name=lookup][value='']").checked = true;
     document.querySelector("#raw").checked = false;
+    podcastAction.value = "";
+    showMenu.disabled = false;
     showHint();
     setBusy(false);
     send.disabled = false;

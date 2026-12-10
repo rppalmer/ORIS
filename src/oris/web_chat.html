@@ -366,7 +366,10 @@
   async function load() {
     const { messages } = await (await fetch(address)).json();
     for (const message of messages) {
-      if (message.role === "you") addRequest(message.text);
+      if (message.role === "you") {
+        addRequest(message.text);
+        sent.push(message.text);
+      }
       else addAnswer(message.html);
     }
     empty.hidden = messages.length > 0;
@@ -419,6 +422,8 @@
     fitBox();
     setBusy(true);
     addRequest(podcasts ? `Podcasts: ${showMenu.selectedOptions[0].text}` : text);
+    if (!podcasts) sent.push(text);
+    recalled = null;
     const thinking = add("thinking", () => {});
     const started = Date.now();
     let name = "";
@@ -489,7 +494,42 @@
     if (busy) stop();
     else submit();
   });
-  box.addEventListener("input", fitBox);
+  box.addEventListener("input", () => {
+    recalled = null;
+    fitBox();
+  });
+
+  // Up and down step through this conversation's earlier messages, as in a
+  // terminal. Only from the first or last line, so they still move the cursor
+  // inside a message of several lines. What was being typed comes back at the
+  // end.
+  const sent = [];
+  let recalled = null;
+  let draft = "";
+  box.addEventListener("keydown", (event) => {
+    if (event.isComposing || event.shiftKey || event.altKey || event.metaKey) return;
+    const onFirstLine = !box.value.slice(0, box.selectionStart).includes("\n");
+    const onLastLine = !box.value.slice(box.selectionEnd).includes("\n");
+    if (event.key === "ArrowUp" && onFirstLine && sent.length) {
+      if (recalled === null) {
+        draft = box.value;
+        recalled = sent.length;
+      }
+      recalled = Math.max(0, recalled - 1);
+    } else if (event.key === "ArrowDown" && onLastLine && recalled !== null) {
+      recalled += 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    if (recalled >= sent.length) {
+      box.value = draft;
+      recalled = null;
+    } else {
+      box.value = sent[recalled];
+    }
+    fitBox();
+  });
   box.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();

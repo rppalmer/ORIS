@@ -579,8 +579,15 @@ that has never successfully run would be scheduling a guess.
   deleting the module and its tests, the `tui` extra and the `oris-tui` script,
   their lock entries, code only the terminal interface used (such as its own
   copy of the Phoenix check), every mention in the documentation, and the
-  `--extra tui` deploy step. Exporting a run's activity is not carried over to
-  the web site. Not started; wait for the go-ahead.
+  `--extra tui` deploy step. Exporting a run's activity and exporting evidence
+  to a file are not carried over to the web site, because anything on a web page
+  can be copied. Not started; wait for the go-ahead.
+
+- [ ] **Open any stored evidence report from the web site.** Not urgent. The
+  Troubleshooting page only reaches evidence through the newest 50 traced
+  runs. `/threat show <id> [source]` can open any report still kept, and narrow
+  it to one provider. The command line keeps doing this, so it does not hold up
+  removing the terminal interface.
 
 - [x] Add schedule management to the terminal interface. Done
   2026-09-05: `/schedule` lists the jobs in `schedules.toml` with the date and

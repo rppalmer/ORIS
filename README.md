@@ -301,24 +301,34 @@ Run all enabled schedules in the foreground:
 uv run oris-scheduler
 ```
 
-On macOS, the transitional per-user LaunchAgent can supervise the scheduler:
+On macOS, `orisctl` installs the scheduler as a system service (a
+LaunchDaemon). It starts when the machine boots, with nobody logged in, and runs
+as your own account, not as root. Run these from the project folder:
 
 ```shell
-uv run orisctl scheduler render
-uv run orisctl scheduler install
-uv run orisctl scheduler status
-uv run orisctl scheduler stop
-uv run orisctl scheduler start
-uv run orisctl scheduler restart
-uv run orisctl scheduler uninstall
+cd ~/Projects/ORIS
+.venv/bin/orisctl scheduler status
+sudo .venv/bin/orisctl scheduler restart
+sudo .venv/bin/orisctl scheduler stop
+sudo .venv/bin/orisctl scheduler start
+sudo .venv/bin/orisctl scheduler install
+sudo .venv/bin/orisctl scheduler uninstall
 ```
 
-Inspect the rendered plist before installation. This LaunchAgent requires its
-user to be logged in and the machine to be awake: a job whose time passes while
-the host is asleep is skipped, not caught up, exactly as a job missed while the
-scheduler was stopped is skipped. That makes a laptop a poor scheduler host.
-Moving to a dedicated, headless Mac mini LaunchDaemon is a documented future
-deployment step.
+Checking the status needs no special rights. Everything that changes the
+service needs `sudo`, because macOS only lets root manage system services, even
+ones that run as an ordinary account. Call `orisctl` from `.venv/bin` rather
+than through `uv run` when using `sudo`. Under `sudo`, `uv run` itself runs as
+root and can leave files in the project that your account then cannot change.
+
+Restart the scheduler after pulling new code or changing `~/.oris/.env`. It is
+the only ORIS process that keeps running between requests, so it keeps using
+the old code and settings until it restarts.
+
+`render` writes the service file to `artifacts/launchd/` without installing it,
+if you want to read it first. The machine has to be awake for a job to run. A
+job whose time passes while it sleeps, or while the scheduler is stopped, is
+skipped, not caught up.
 
 ## Local tracing
 
@@ -329,15 +339,16 @@ over the network and never imports it:
 uv tool install "arize-phoenix==19.6.0"
 ```
 
-Run it as a supervised service, which is the same command shape the scheduler
-uses and survives closing whichever front end you started it from:
+Run it as a system service, managed the same way as the scheduler, with `sudo`
+for anything that changes it:
 
 ```shell
-uv run orisctl phoenix install
-uv run orisctl phoenix status
-uv run orisctl phoenix restart
-uv run orisctl phoenix stop
-uv run orisctl phoenix uninstall
+cd ~/Projects/ORIS
+.venv/bin/orisctl phoenix status
+sudo .venv/bin/orisctl phoenix install
+sudo .venv/bin/orisctl phoenix restart
+sudo .venv/bin/orisctl phoenix stop
+sudo .venv/bin/orisctl phoenix uninstall
 ```
 
 Both services render an absolute executable inside `.venv/bin`, log to

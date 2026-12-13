@@ -914,19 +914,6 @@ treated as accepted precedent.
 
   Nothing needed migrating. The read-state table creates itself on first use.
 
-- [ ] **Verify a scheduled run after reboot without a user login.** oMLX is
-  verified across a reboot. The scheduler is installed but no job has yet
-  fired unattended: the first proof will be `overnight-podcast-catch-up` at
-  03:00, which should appear in `/runs` with nobody having started it.
-- [ ] Re-test scheduled execution on the Mac mini once the code is moved there.
-  The `weekday-ai-news` job did not fire on the morning of 2026-08-14: the
-  scheduler process was alive and had never exited, and no run record or log
-  line exists. The cause is that the scheduler is running on a laptop that was
-  asleep at the trigger time. APScheduler deliberately skips executions missed
-  while it was not running (ADR 002), and a sleeping host is the same case.
-  This is a property of the host, not a defect, and it is one of the reasons
-  the always-on Mac mini is the intended home. Do not chase it further on the
-  MacBook.
 - [ ] **Rename the launchd label off a domain nobody owns.** Services install as
   `com.rppalmer.oris.<service>`, built in `label_for()`. launchd labels are
   reverse-DNS by convention, so this claims `rppalmer.com`. The conventional
@@ -1017,8 +1004,6 @@ treated as accepted precedent.
   reports are data and probably should not. Moving them means moving existing
   files, so it needs an explicit decision.
 - Which front end is primary. Waiting on real use, not on analysis.
-- Verify that the scheduler LaunchAgent resumes after a real login or reboot
-  while the user is logged in.
 - A confirmed administrative backup-and-reset operation for all local state.
 - The command line's own input history is not covered by session deletion and
   wants its own `/forget`.
@@ -1088,27 +1073,12 @@ answers to questions that keep getting asked again.
 
 ## Immediate next action
 
-The core milestone is complete, the August 13 foundation review is closed out,
-and the mini runs current code as of 2026-09-10.
+Scheduled runs are treated as working. The overnight podcast job has run
+unattended on the mini since September, and the failure it showed was fixed on
+2026-09-19.
 
-Two checks are the outstanding work, and both are about watching the system do
-something rather than changing it. Neither has been done on the mini.
-
-1. Prove a scheduled job fires unattended. The scheduler is installed as a
-   system daemon and oMLX survives a reboot with nobody logged in, but no job
-   has yet run without a person present. The first proof is
-   `overnight-podcast-catch-up` appearing in `/runs` at 03:00 with nobody
-   having started it.
-2. Run one real podcast catch-up on the mini now that the tool allowlist there
-   matches the Net-Razor it is calling.
-
-After that, the one piece of remaining podcast work with code in it: letting a
-job run in the background instead of holding a chat turn. Build it as "run any
-job now, in the background" so the news job gets it too.
-
-"Answer quality" is closed. The prompt fixes it produced are done and are in the
-history; the case-set items behind it were closed unfinished on 2026-09-10 and
-are kept in the roadmap in full, to be reopened if the answers start looking
-wrong.
+Next is the service and oMLX work under "Mac mini service": restarting
+services without root, making oMLX updates one safe step, and renaming the
+launchd labels while those services are being reinstalled anyway.
 
 Dynamic MCP exploration remains unapproved.

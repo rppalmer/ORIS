@@ -8,6 +8,25 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-13 — Scheduled runs are treated as working
+
+The plan carried three checks on scheduled runs: that a job fires after a
+reboot with nobody logged in, that scheduling works once the code is on the
+mini, and that the scheduler resumes after a login. All three were written
+before the mini took over, and they were removed today on Ryan's call that
+scheduling works.
+
+The evidence is the overnight podcast job. It ran at 03:00 on the mini with
+nobody present for long enough to fail on alternate nights, and that failure
+was traced and fixed on 2026-09-19. A job that fails unattended has also fired
+unattended.
+
+What was not separately checked is the reboot case: a job firing after a power
+cut, before anyone logs in. oMLX was verified across such a reboot on
+2026-09-05 and the scheduler is a system daemon with `RunAtLoad`, so it should
+hold, but nobody watched it happen. If a run goes missing after a reboot, start
+there.
+
 ## 2026-12-10 — ORIS stays on Qwen3.5 after testing Inkling 2 Mini and MTP
 
 ORIS keeps `Qwen3.5-35B-A3B-OptiQ-4bit`. Inkling 2 Mini and gpt-oss-20b were

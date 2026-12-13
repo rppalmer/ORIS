@@ -76,7 +76,7 @@ def test_the_daemon_is_addressed_in_the_system_domain() -> None:
     """Not `gui/<uid>`, which exists only while its user is logged in."""
     assert domain_target() == "system"
     assert (
-        service_target(label_for("scheduler")) == "system/com.rppalmer.oris.scheduler"
+        service_target(label_for("scheduler")) == "system/local.oris.scheduler"
     )
 
 

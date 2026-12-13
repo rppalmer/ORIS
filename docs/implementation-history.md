@@ -8,6 +8,25 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-13 — Services are labelled `local.oris.<service>`
+
+The launchd labels were `com.rppalmer.oris.<service>`. Labels are reverse-DNS
+by convention, so that claimed a domain nobody owns. `local.` is the usual
+prefix for a label with no owned domain, and the mini already runs one,
+`local.iogpu-wired-limit`. Nothing was broken: labels only have to be unique.
+
+It was done now because the next step is a sudo rule that lets one account
+restart these services by name. That rule names the labels exactly, so the
+names had to be final first.
+
+**The order on the mini matters.** `orisctl` finds a service by the label the
+current code builds. Once the new code is pulled, it can no longer see a service
+installed under the old label, so it can neither stop nor uninstall it. Uninstall
+both services before pulling, then install them again after. Pulling first and
+installing would leave two schedulers running, and both would fire every job.
+
+oMLX's own service, `com.omlx.server`, was left alone. ORIS does not install it.
+
 ## 2026-12-13 — Three backlog items were already done, or done elsewhere
 
 **Run a job in the background.** The plan still asked for this, but the web

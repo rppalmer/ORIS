@@ -50,7 +50,7 @@ def primary_group(user: str) -> str:
 
 def label_for(service: str) -> str:
     """Return the launchd label for one ORIS service."""
-    return f"com.rppalmer.oris.{service}"
+    return f"local.oris.{service}"
 
 
 @dataclass(frozen=True)

@@ -52,7 +52,7 @@ single-machine deployment.
   context. `launchd` will not contain individual task schedules.
 - Every service is rendered by one set of rules, so none has its own path
   convention: a label built from the service name, a repository-owned template
-  at `launchd/com.rppalmer.oris.<service>.plist.template`, an absolute
+  at `launchd/local.oris.<service>.plist.template`, an absolute
   executable inside the project's own virtual environment, and a pair of logs
   named after the service under the project-owned `logs/` directory. A test
   asserts that rule across every service rather than leaving it to be

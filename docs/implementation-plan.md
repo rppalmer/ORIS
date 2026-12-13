@@ -906,22 +906,6 @@ treated as accepted precedent.
 
   Nothing needed migrating. The read-state table creates itself on first use.
 
-- [ ] **Rename the launchd label off a domain nobody owns.** Services install as
-  `com.rppalmer.oris.<service>`, built in `label_for()`. launchd labels are
-  reverse-DNS by convention, so this claims `rppalmer.com`. The conventional
-  prefix for something with no owned domain is `local.`, which is what this
-  machine's own `local.iogpu-wired-limit` daemon already uses -- so the box runs
-  both conventions side by side. Nothing breaks either way; labels only have to
-  be unique.
-
-  The rename is small: one function, two template filenames under `launchd/`,
-  two tests, two doc mentions. The install is where it bites. **Uninstall under
-  the old label first.** Changing the label and installing would load a second
-  scheduler alongside the running one, and both would fire the same jobs.
-
-  Not urgent, and not worth doing on the same day as anything else, because a
-  duplicated scheduler would be diagnosed as whatever else changed that day.
-
 - [ ] **Manage the services without root.** Added 2026-12-09. Not urgent.
   Restarting the scheduler after a code pull or a changed key currently means
   `sudo` and remembering the exact command. Ryan forgets it between uses, and
@@ -1070,7 +1054,8 @@ unattended on the mini since September, and the failure it showed was fixed on
 2026-09-19.
 
 Next is the service and oMLX work under "Mac mini service": restarting
-services without root, making oMLX updates one safe step, and renaming the
-launchd labels while those services are being reinstalled anyway.
+services without root, and making oMLX updates one safe step. The labels were
+renamed to `local.oris.<service>` on 2026-12-13; the mini still has to be
+reinstalled under them.
 
 Dynamic MCP exploration remains unapproved.

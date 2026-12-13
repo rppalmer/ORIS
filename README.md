@@ -345,8 +345,8 @@ sudo .venv/bin/orisctl phoenix stop
 sudo .venv/bin/orisctl phoenix uninstall
 ```
 
-Both services render an absolute executable inside `.venv/bin`, log to
-`logs/<service>.stdout.log`, and are otherwise independent: stopping Phoenix
+Every service renders an absolute executable inside `.venv/bin`, logs to
+`logs/<service>.stdout.log`, and is otherwise independent: stopping Phoenix
 does not affect the scheduler, and the collector being down never fails a run.
 
 Or start it in the foreground for one session:
@@ -398,6 +398,24 @@ uv run oris-web
 Then open `http://<oris-machine>:8420` from that machine or any other device on
 the network. **There is no login**, so anyone who can reach that port can use it.
 Only run it on a network you trust.
+
+To keep it running in the background, install it as a system service, managed
+the same way as the scheduler. It then starts at boot with nobody logged in and
+restarts if it crashes. That also means it is always reachable, so the warning
+above applies at every hour, not only while you have it open.
+
+```shell
+cd ~/Projects/ORIS
+.venv/bin/orisctl web status
+sudo .venv/bin/orisctl web install
+sudo .venv/bin/orisctl web restart
+sudo .venv/bin/orisctl web stop
+sudo .venv/bin/orisctl web uninstall
+```
+
+The service runs as the account it was installed for, so it shows that
+account's conversations. Restart it after pulling new code or changing
+`~/.oris/.env`, as with the scheduler.
 
 **Chat** answers each message the way `oris` does. Buttons above the message
 box choose how:
@@ -505,7 +523,7 @@ in, so start `oris-web` from the project folder.
 
 **Troubleshooting** is for checking that ORIS is working and seeing what it did.
 
-- **Services** shows whether the scheduler and Phoenix are running, when the
+- **Services** shows whether the scheduler, Phoenix and the web site are running, when the
   next scheduled job is due, and when Phoenix last recorded a trace. A trace
   that is days old while Phoenix says it is running means tracing has stopped
   somewhere. The page only shows status. Restarting a service is done with

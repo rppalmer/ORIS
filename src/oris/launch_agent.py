@@ -28,8 +28,12 @@ LAUNCH_DAEMONS = Path("/Library/LaunchDaemons")
 # from its name, one absolute executable inside the project's own virtual
 # environment, one pair of log files named after it. A service that needed its
 # own convention would be a service whose paths could drift from the rest.
-SERVICES = ("scheduler", "phoenix")
-EXECUTABLES = {"scheduler": "oris-scheduler", "phoenix": "oris-phoenix"}
+SERVICES = ("scheduler", "phoenix", "web")
+EXECUTABLES = {
+    "scheduler": "oris-scheduler",
+    "phoenix": "oris-phoenix",
+    "web": "oris-web",
+}
 
 
 def default_user() -> str:

@@ -83,7 +83,7 @@ catch-up job is enabled in the committed schedule because its timing and work
 budget have not been chosen. The scheduled podcast path ran end to end for the
 first time on 2026-09-05, transcribing two episodes with local Whisper.
 
-The scheduler and Phoenix install as system LaunchDaemons through
+The scheduler, Phoenix and the web site install as system LaunchDaemons through
 `orisctl <service> <action>`, rendered from one set of rules so no service has
 its own path convention. They run as an ordinary account rather than root, and
 start at boot with nobody logged in -- as does oMLX, which moved to a daemon on
@@ -912,7 +912,8 @@ treated as accepted precedent.
 
   Decided 2026-12-13: a sudo rule in `/etc/sudoers.d/oris-restart` lets `bot`
   run exactly `launchctl kickstart -k` for `system/local.oris.scheduler`,
-  `system/local.oris.phoenix` and `system/com.omlx.server`, with no password,
+  `system/local.oris.phoenix`, `system/local.oris.web` and
+  `system/com.omlx.server`, with no password,
   and nothing else. It grants nothing new: the services already run as `bot`,
   and their definitions are root-owned files `bot` cannot change. The file name
   must have no dot in it, or macOS skips it without saying so.

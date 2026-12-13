@@ -8,6 +8,28 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-13 — The web site can run as a service
+
+The site only ran while someone had started `oris-web` in a terminal. It is now
+a third `orisctl` service, `local.oris.web`, built by the same rules as the
+scheduler and Phoenix: a system LaunchDaemon running as an ordinary account,
+started at boot with nobody logged in, restarted by launchd if it dies, and
+logging to `logs/web.*.log`. The change is one template and one line naming
+its executable. The Troubleshooting page lists it with the others because it
+reads the same service list.
+
+No other wrapper was considered. The services already share one install path,
+and a second one for the site would be a second set of rules to remember.
+
+**Always on means always open.** The site has no login. Run by hand, that
+exposure lasted as long as the terminal did. As a service it is permanent, so
+anyone on the network can use it at any hour, including Threat Intel lookups
+that spend paid credits. Ryan accepted this for the trusted home network.
+
+**It shows the installing account's data.** Conversations, reports and traces
+live under that account's `~/.oris`. A site previously run by hand from another
+account will not show that account's conversations.
+
 ## 2026-12-13 — Services are labelled `local.oris.<service>`
 
 The launchd labels were `com.rppalmer.oris.<service>`. Labels are reverse-DNS

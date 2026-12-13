@@ -918,10 +918,16 @@ treated as accepted precedent.
   and their definitions are root-owned files `bot` cannot change. The file name
   must have no dot in it, or macOS skips it without saying so.
 
-  Still open. Confirm the rule works on the mini. Then decide whether
-  `orisctl restart` should use it, since today `orisctl` demands root itself
-  and the rule covers `launchctl`, not `orisctl`. If the labels ever change
-  again, the rule must change with them.
+  Confirmed on the mini the same day. `sudo -l -U bot` lists only the four
+  commands, a restart of the web service ran without a password, and
+  `sudo -n ls` as `bot` was refused. The services were reinstalled under the
+  `local.oris.*` labels in the same session.
+
+  Still open: decide whether `orisctl restart` should use the rule, since
+  today `orisctl` demands root itself and the rule covers `launchctl`, not
+  `orisctl`. Until then, `bot` restarts a service with
+  `sudo launchctl kickstart -k system/local.oris.<service>`. If the labels ever
+  change again, the rule must change with them.
 
 - [ ] **Make oMLX updates as simple as the app intends.** Added 2026-12-09.
   Decided 2026-12-13: use oMLX's own menu bar updater rather than a script or
@@ -1061,7 +1067,7 @@ unattended on the mini since September, and the failure it showed was fixed on
 
 Next is the service and oMLX work under "Mac mini service": restarting
 services without root, and making oMLX updates one safe step. The labels were
-renamed to `local.oris.<service>` on 2026-12-13; the mini still has to be
-reinstalled under them.
+renamed to `local.oris.<service>` on 2026-12-13, and the mini runs all three
+services under them.
 
 Dynamic MCP exploration remains unapproved.

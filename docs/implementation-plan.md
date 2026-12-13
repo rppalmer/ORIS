@@ -906,46 +906,51 @@ treated as accepted precedent.
 
   Nothing needed migrating. The read-state table creates itself on first use.
 
-- [ ] **Manage the services without root.** Added 2026-12-09. Not urgent.
-  Restarting the scheduler after a code pull or a changed key currently means
-  `sudo` and remembering the exact command. Ryan forgets it between uses, and
-  anyone else installing ORIS would hit the same wall. ORIS should be usable as
-  an app by other people without that kind of friction.
+- [ ] **Manage the services without root.** Added 2026-12-09. The services
+  stay system LaunchDaemons running as `bot`, because they must start at boot
+  with nobody logged in. Only managing them needs root.
 
-  The services already run as an ordinary account, not as root. What needs
-  root is managing them, because they are system LaunchDaemons, and macOS only
-  lets root start, stop or restart those.
+  Decided 2026-12-13: a sudo rule in `/etc/sudoers.d/oris-restart` lets `bot`
+  run exactly `launchctl kickstart -k` for `system/local.oris.scheduler`,
+  `system/local.oris.phoenix` and `system/com.omlx.server`, with no password,
+  and nothing else. It grants nothing new: the services already run as `bot`,
+  and their definitions are root-owned files `bot` cannot change. The file name
+  must have no dot in it, or macOS skips it without saying so.
 
-  They became system services on 2026-09-05 so that they start at boot with
-  nobody logged in. That requirement still stands. Any replacement has to keep
-  it, or the mini stops running jobs after a power cut until someone logs in.
-  Find out what macOS offers for an ordinary account to restart its own
-  service that starts at boot, and pick the simplest one. Possible directions,
-  not yet checked: a per-user service with automatic login, or a narrow rule
-  letting one account restart these services without a password. Whatever is
-  chosen should also cover Phoenix, and could let the troubleshooting page
-  offer a restart.
+  Still open. Confirm the rule works on the mini. Then decide whether
+  `orisctl restart` should use it, since today `orisctl` demands root itself
+  and the rule covers `launchctl`, not `orisctl`. If the labels ever change
+  again, the rule must change with them.
 
 - [ ] **Make oMLX updates as simple as the app intends.** Added 2026-12-09.
-  Not urgent. oMLX runs as a system service under the `bot` account. That
-  setup had two goals: serve with nobody logged in, and run with least
-  privilege. Both still matter. But it breaks oMLX's own update path, and
-  that has now caused trouble twice.
+  Decided 2026-12-13: use oMLX's own menu bar updater rather than a script or
+  a Homebrew install. Its source shows it downloads the release itself, checks
+  the signature, clears the quarantine flag before anything starts from the new
+  copy, and swaps the app only after the app has quit. That removes the
+  Gatekeeper hang. Homebrew was rejected: Qwen3.5 needs oMLX's custom kernels,
+  which only the app ships ready-built, and a Homebrew build needs full Xcode
+  or silently runs slower.
 
-  The tray icon's updater cannot be used, because the GUI app no longer runs
-  the server. A manual update has hidden traps. A Safari download carries a
-  quarantine flag. If the service starts from that copy before the flag is
-  cleared, macOS holds it behind a first-launch prompt that nobody can see,
-  and it hangs silently until a reboot. Replacing the app while the old
-  server runs also breaks it. A script, `~/update-omlx.sh` on the admin
-  account, does the steps in order, but Ryan forgets it exists. On
-  2026-12-09 the 0.8.5 update was installed the usual way before the
-  reminder came.
+  The updater does not know about the `bot` service, so it is used with the
+  service stopped around it:
 
-  Look for a setup where updating oMLX is one obvious step that cannot leave
-  it broken. Keep serving at boot with nobody logged in, and keep least
-  privilege where it costs little. Consider this together with the item
-  above, since both come from the same choice to run as system services.
+  1. `sudo launchctl bootout system/com.omlx.server`
+  2. Open oMLX from the admin account, run Update, then quit it.
+  3. `sudo launchctl bootstrap system /Library/LaunchDaemons/com.omlx.server.plist`
+  4. Check that port 8000 is owned by `bot`.
+
+  The admin account has a `~/.omlx/settings.json` holding only
+  `auto_start_on_launch: false`. Without it the app shows its first-run wizard,
+  and finishing that wizard starts a second server under the admin account.
+  With it the app shows only the menu bar, starts nothing, and still offers
+  Update. That much was checked on 2026-12-13. The update itself was not, because
+  no newer release existed. Run the procedure at the next release and close
+  this item if it works.
+
+  The service also gets `OMLX_SUPERVISED=launchd`, which oMLX's own Homebrew
+  recipe sets. With it, the Restart button on oMLX's admin page shuts the
+  server down and launchd starts it again, so a restart after copying in models
+  needs no `sudo`. Not yet seen working on the mini.
 
 - [x] **Give the scheduler one event loop for its lifetime.** Done 2026-09-19.
   It ran a `BackgroundScheduler` and wrapped each job in `asyncio.run`, so

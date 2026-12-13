@@ -557,19 +557,6 @@ That is why the run had nothing to work with.
   Net-Razor's store. Both front ends now say which in words, per episode, and
   the machine-transcription warning is one line per run instead of one per
   episode.
-- [ ] **Let a job run in the background instead of holding a chat turn.** The
-  worker already exists: `oris-run-scheduled` does the whole job outside chat.
-  What is missing is starting it without blocking the turn and delivering the
-  result afterwards, which the interface's worker system already supports. Build
-  it as "run any job now, in the background" rather than as a podcast feature,
-  so the news job gets it too. Two cautions: Whisper competes with the chat
-  model for the same machine, which has not been measured; and if this turns out
-  worse than it looks, waiting for a single named show is acceptable and was
-  agreed as the fallback.
-
-Schedule management in the interface is the last step and is tracked under
-Interfaces below. It is deliberately last: an interface for scheduling a job
-that has never successfully run would be scheduling a guess.
 
 ### Interfaces
 
@@ -811,12 +798,6 @@ that has never successfully run would be scheduling a guess.
   final URL rather than the requested one would catch it. Worth confirming which
   side already normalises hosts before adding anything.
 
-- [ ] Add a free company lookup, so the organisation behind an ASN or a domain
-  can be turned into basic company facts — what it is, where it is registered,
-  roughly how big, who owns it. Crunchbase is the shape; the free part is the
-  hard part, so the first step is choosing a provider (OpenCorporates,
-  Wikidata, a national register) and finding out what it gives without paying.
-  This is a new evidence capability and belongs in an MCP server, not in ORIS.
 - [x] Report the AS name and owning organisation whenever MaxMind data is used.
   Checked 2026-09-05 and there is nothing to fix. The loss was in neither
   place. `maxmind_ip_lookup` returns `asn: 15169` and
@@ -834,8 +815,8 @@ that has never successfully run would be scheduling a guess.
   `well-known-benign-address` now guards it. Its goal was rewritten the same
   day to test exactly this: name the provider beside each concrete value rather
   than stating the ASN with nothing attached. The case is the guard, not
-  another prompt line. This still pairs with the company lookup above: the AS
-  organisation is the name that lookup would be given.
+  another prompt line. The AS organisation is also the name to give
+  ThreatSyft's company lookup, `company:<name>`.
 - [x] Blocking private and metadata addresses. Written down 2026-09-07 as a
   thing to do later, and closed the same day after reading Net-Syphon instead
   of assuming. It was already built, and more thoroughly than the Hermes Agent
@@ -846,10 +827,21 @@ that has never successfully run would be scheduling a guess.
   numeric spellings such as `0177.0.0.1` and `2130706433`. ORIS itself never
   fetches a URL — the model writes a search plan and the server does the
   retrieving — so there is nothing to add here and nothing to defer.
-- [ ] After the fixed workflows remain stable, consider a separate dynamic MCP
-  exploration specialist for interactive, read-only, best-effort requests. It
-  must use a small explicit tool allowlist and bounded execution, and it must
-  not run scheduled or persistence-sensitive workflows.
+- [ ] **A flexible exploration specialist.** Backlog, not approved to build.
+  Every specialist today follows a fixed script, and the model never chooses
+  the next tool. This one would get a question and a short list of read-only
+  tools, such as web search, page fetch, ThreatSyft enrichment and Hacker News
+  search. It would call one, read the result, choose the next, and stop when it
+  has enough. LangGraph has an official component for that loop.
+
+  It is for questions that chain specialists, such as who is behind a domain
+  and whether anyone is talking about them. The costs are a run time nobody
+  can predict on the local model, relevance judgement that Qwen does less well
+  than a large hosted model, and pages that can now try to steer which tool
+  runs next. So it needs a hard cap on tool calls, read-only tools only, and no
+  paid ThreatSyft sources. It must not run scheduled or persistence-sensitive
+  work. Build it only once Ryan finds himself chaining specialists by hand
+  often.
 
 The Net-Razor boundary uses the official `langchain-mcp-adapters` package and a
 fixed tool allowlist, and Net-Razor is optional configuration. Net-Syphon follows

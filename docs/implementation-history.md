@@ -8,6 +8,26 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-13 — Three backlog items were already done, or done elsewhere
+
+**Run a job in the background.** The plan still asked for this, but the web
+site's Runs page has had a Run now button on every scheduled job since
+November. The job runs inside the web server and carries on if the page is
+closed, and its result lands in the run list like any scheduled run. Three
+small gaps are known and accepted for now. A reloaded page no longer shows the
+job as running. A job cannot be started from chat. And the guard against two
+runs of one job only covers runs started from the site, not one the scheduler
+fires at the same moment, which is unverified.
+
+**A free company lookup.** ThreatSyft has done this since 2026-09-15:
+`enrich` accepts `company:<name>` and asks GLEIF, SEC EDGAR and Companies House.
+The web site's Tools page already passes it through. The plan said it belonged
+in an MCP server, and it is in one. Size and ownership, which the original item
+also wanted, are not covered, and Ryan chose to drop that rather than keep it.
+
+**The dynamic exploration specialist** was reworded rather than removed. It
+stays unapproved backlog, now with what it would be and what it would cost.
+
 ## 2026-12-13 — Scheduled runs are treated as working
 
 The plan carried three checks on scheduled runs: that a job fires after a

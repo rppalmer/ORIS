@@ -349,8 +349,8 @@ read-only workflows.
   also has validated configuration, execution, report retention, Local
   Knowledge ingestion, and persistence-before-acknowledgement behavior. Only
   reboot/login recovery remains for the transitional service. A general
-  model-controlled tool loop, Firecrawl, and a graphical chat UI remain
-  deferred.
+  model-controlled tool loop remains deferred. ORIS does not call Firecrawl
+  or SearXNG itself; Net-Syphon uses them behind its search and page tools.
 - The official Net-Razor stdio boundary and Community Research specialist are
   implemented. The accepted YouTube Catch-up specialist is connected through a
   wrapper node because its state schema differs from the parent chat schema.

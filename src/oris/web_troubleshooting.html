@@ -31,6 +31,15 @@
   .runs tbody tr { cursor: pointer; }
   .runs tbody tr[aria-selected="true"] td { background: var(--surface); }
   .runs td.number { text-align: right; white-space: nowrap; }
+  .runs td.request { min-width: 12rem; max-width: 26rem; }
+  .clamp {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  #detail-title.clamp { -webkit-line-clamp: 3; }
   #detail { flex: 2 1 24rem; min-width: 0; border: 1px solid var(--line); border-radius: 0.8rem; padding: 0.8rem 1rem; }
   #detail[hidden] { display: none; }
   .tabs { display: flex; gap: 0.25rem; margin: 0.6rem 0 0.75rem; border-bottom: 1px solid var(--line); }
@@ -75,9 +84,11 @@
     <div class="card" id="providers-card"><div class="name">ThreatSyft providers</div><div class="state">Checking…</div><div class="detail"></div></div>
     <div class="card" id="catalogs-card"><div class="name">Local catalogs</div><div class="state">Checking…</div><div class="detail"></div></div>
   </div>
-  <p class="note">This page only shows status. To start, stop or restart the
-  scheduler or Phoenix, run <code>sudo .venv/bin/orisctl &lt;service&gt; restart</code>
-  from the project folder on the machine running ORIS.</p>
+  <p class="note">This page only shows status. To restart the scheduler, Phoenix
+  or this site, run <code>sudo .venv/bin/orisctl &lt;service&gt; restart</code>
+  from the project folder on the machine running ORIS, or
+  <code>sudo launchctl kickstart -k system/local.oris.&lt;service&gt;</code> as the
+  account the services run as.</p>
   <details id="threatsyft" hidden>
     <summary>ThreatSyft details</summary>
     <h3>Providers</h3>
@@ -97,7 +108,7 @@
   <div class="activity">
     <div class="runs"><table class="data-table" id="runs" hidden></table></div>
     <section id="detail" hidden aria-live="polite">
-      <div id="detail-title" style="font-weight: 600"></div>
+      <div id="detail-title" class="clamp" style="font-weight: 600"></div>
       <div id="detail-meta" class="muted" style="font-size: 0.85rem"></div>
       <div class="tabs" role="tablist">
         <button type="button" role="tab" data-tab="steps" aria-selected="true">Steps</button>
@@ -324,7 +335,9 @@
       row.tabIndex = 0;
       row.setAttribute("aria-selected", "false");
       row.insertCell().textContent = moment(run.started_at);
-      row.insertCell().textContent = run.request || "—";
+      const request = row.insertCell();
+      request.className = "request";
+      request.append(element("div", run.request || "—", "clamp"));
       row.insertCell().textContent = run.mode || "auto";
       const time = row.insertCell();
       time.textContent = `${run.elapsed_seconds.toFixed(1)} s`;

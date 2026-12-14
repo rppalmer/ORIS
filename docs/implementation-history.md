@@ -8,6 +8,15 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-13 — Long requests no longer swamp the Troubleshooting page
+
+A pasted script as a chat request filled the Activity table cell and the
+detail heading with its whole text, pushing the table's other columns off the
+side. The request now stops after two lines in the table and three in the
+heading, ending in an ellipsis. The full text is still under Prompts, which is
+where someone reading the request in detail goes anyway. Checked by rendering
+the page in a headless browser with a 1,600-character request.
+
 ## 2026-12-13 — The web site can run as a service
 
 The site only ran while someone had started `oris-web` in a terminal. It is now
@@ -15,8 +24,9 @@ a third `orisctl` service, `local.oris.web`, built by the same rules as the
 scheduler and Phoenix: a system LaunchDaemon running as an ordinary account,
 started at boot with nobody logged in, restarted by launchd if it dies, and
 logging to `logs/web.*.log`. The change is one template and one line naming
-its executable. The Troubleshooting page lists it with the others because it
-reads the same service list.
+its executable. The Troubleshooting page has no card for it: a page that loads
+already shows the site is up. Its restart note names the site alongside the
+other services.
 
 No other wrapper was considered. The services already share one install path,
 and a second one for the site would be a second set of rules to remember.

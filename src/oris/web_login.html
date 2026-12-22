@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORIS</title>
+<link rel="stylesheet" href="/web.css">
+</head>
+<body>
+<main class="login">
+  <h1 id="heading">Log in</h1>
+  <p id="intro" hidden>Choose the password for this site. Anyone on the network
+  can set it until you do.</p>
+  <form id="form">
+    <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
+    <label id="confirm-label" hidden>Password again <input id="confirm" type="password" autocomplete="new-password"></label>
+    <button type="submit">Log in</button>
+    <p id="message" role="alert"></p>
+  </form>
+</main>
+<script>
+  const setup = location.pathname === "/setup";
+  const field = (id) => document.getElementById(id);
+  if (setup) {
+    field("heading").textContent = "Set a password";
+    field("intro").hidden = false;
+    field("confirm-label").hidden = false;
+    field("password").autocomplete = "new-password";
+    document.querySelector("button").textContent = "Set password";
+  }
+  field("form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const password = field("password").value;
+    if (setup && password !== field("confirm").value) {
+      field("message").textContent = "The two passwords differ.";
+      return;
+    }
+    const response = await fetch(setup ? "/api/setup" : "/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    if (response.ok) { location.assign("/"); return; }
+    field("message").textContent = (await response.json()).error;
+  });
+</script>
+</body>
+</html>

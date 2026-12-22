@@ -1,7 +1,7 @@
 """The ORIS web site, served by ORIS itself to the local network.
 
-There is no login. The network it listens on is trusted, and authentication is
-a later feature, so anyone who can reach the port can use the chat.
+The whole site is behind one password, served over HTTPS (ADR 003). Nothing
+but the login and setup pages is reachable without logging in.
 
 The site is being built one feature at a time. Chat goes through the same graph
 the other interfaces use, so the router, the specialists, the system prompt,
@@ -69,6 +69,7 @@ from oris.schedules import (
 from oris.sessions import delete_session, list_sessions, session_transcript
 from oris.threat_intel import call_tool
 from oris.threat_reports import ThreatReportStore
+from oris.web_login import WebLogin, login_middleware, login_routes
 
 HOST = "0.0.0.0"
 PORT = 8420
@@ -210,6 +211,8 @@ def create_app(
     services: dict[str, LaunchAgentPaths] | None = None,
     run_job: Callable[[str], Awaitable[ScheduledRunRecordBase]] | None = None,
     phoenix_url: str = "",
+    *,
+    login: WebLogin,
 ) -> Starlette:
     """Build the site around one compiled graph and its conversation store.
 
@@ -567,6 +570,7 @@ def create_app(
 
     return Starlette(
         routes=[
+            *login_routes(login),
             Route("/", new_conversation),
             Route("/web.css", _file(STYLES, "text/css")),
             Route("/web.js", _file(NAVIGATION, "text/javascript")),
@@ -604,7 +608,8 @@ def create_app(
                 stop,
                 methods=["POST"],
             ),
-        ]
+        ],
+        middleware=login_middleware(login),
     )
 
 
@@ -637,6 +642,7 @@ async def _serve() -> None:
             threat_report_store,
             settings.trace_database_path,
             phoenix_url=settings.phoenix_url,
+            login=WebLogin(),
         )
         await uvicorn.Server(uvicorn.Config(app, host=HOST, port=PORT)).serve()
 

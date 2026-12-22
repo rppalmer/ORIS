@@ -28,6 +28,9 @@ from oris.scheduled_run_history import ScheduledRunHistory
 from oris.scheduled_runs import ScheduledRunRecordBase
 from oris.threat_reports import ThreatReportStore
 from oris.web import create_app
+from oris.web_login import WebLogin
+
+PASSWORD = "correct horse"
 
 
 def _model(answer: str | Exception) -> Mock:
@@ -72,11 +75,16 @@ def _visit(
     load_search: Callable[[], Awaitable[BaseTool]] = _search_not_used,
     load_podcast_shows: Callable[[], Awaitable[BaseTool]] = _shows_not_used,
     web_research_graph: Mock | None = None,
+    log_in: bool = True,
     **site: Any,
 ) -> Any:
     site.setdefault("knowledge", KnowledgeRepository(tmp_path / "knowledge.sqlite"))
     site.setdefault("evidence", ThreatReportStore(tmp_path / "evidence", 30))
     site.setdefault("trace_database_path", tmp_path / "phoenix.db")
+    if "login" not in site:
+        site["login"] = WebLogin(tmp_path / "web-login.json")
+        if not site["login"].has_password():
+            site["login"].set_password(PASSWORD)
     # Never installed, so no test asks this machine's launchd about anything.
     site.setdefault(
         "services",
@@ -106,8 +114,13 @@ def _visit(
                 )
             )
             async with httpx.AsyncClient(
-                transport=transport, base_url="http://oris"
+                transport=transport, base_url="https://oris"
             ) as client:
+                if log_in:
+                    answer = await client.post(
+                        "/api/login", json={"password": PASSWORD}
+                    )
+                    assert answer.status_code == 200, answer.text
                 return await visit(client)
 
     return asyncio.run(run())
@@ -1147,3 +1160,78 @@ def test_services_report_their_state_and_what_is_next(tmp_path: Path) -> None:
     assert answer["phoenix"]["state"] == "not installed"
     assert answer["phoenix"]["newest_trace"].startswith("2026-12-01")
     assert answer["phoenix"]["address"] == "http://127.0.0.1:6006"
+
+
+def test_before_a_password_exists_every_page_leads_to_setup(tmp_path: Path) -> None:
+    async def visit(client: httpx.AsyncClient) -> tuple[httpx.Response, ...]:
+        return (
+            await client.get("/runs"),
+            await client.get("/api/runs"),
+            await client.get("/login"),
+        )
+
+    page, data, login_page = _visit(
+        tmp_path,
+        _model("unused"),
+        visit,
+        log_in=False,
+        login=WebLogin(tmp_path / "web-login.json"),
+    )
+
+    assert (page.status_code, page.headers["location"]) == (303, "/setup")
+    assert data.status_code == 401
+    assert (login_page.status_code, login_page.headers["location"]) == (303, "/setup")
+
+
+def test_setting_the_first_password_logs_you_in_and_closes_setup(
+    tmp_path: Path,
+) -> None:
+    async def visit(client: httpx.AsyncClient) -> tuple[int, int, int, httpx.Response]:
+        first = await client.post("/api/setup", json={"password": PASSWORD})
+        runs = await client.get("/api/runs")
+        second = await client.post("/api/setup", json={"password": "another horse"})
+        setup_page = await client.get("/setup")
+        return first.status_code, runs.status_code, second.status_code, setup_page
+
+    first, runs, second, setup_page = _visit(
+        tmp_path,
+        _model("unused"),
+        visit,
+        log_in=False,
+        login=WebLogin(tmp_path / "web-login.json"),
+    )
+
+    assert (first, runs, second) == (200, 200, 409)
+    assert (setup_page.status_code, setup_page.headers["location"]) == (303, "/login")
+
+
+def test_a_wrong_password_leaves_the_site_locked(tmp_path: Path) -> None:
+    async def visit(client: httpx.AsyncClient) -> tuple[int, int]:
+        wrong = await client.post("/api/login", json={"password": "wrong horse"})
+        runs = await client.get("/api/runs")
+        return wrong.status_code, runs.status_code
+
+    assert _visit(tmp_path, _model("unused"), visit, log_in=False) == (401, 401)
+
+
+def test_logging_out_locks_the_site_again(tmp_path: Path) -> None:
+    async def visit(client: httpx.AsyncClient) -> tuple[int, int, int]:
+        before = await client.get("/api/runs")
+        await client.post("/api/logout")
+        after = await client.get("/api/runs")
+        page = await client.get("/runs")
+        return before.status_code, after.status_code, page.status_code
+
+    assert _visit(tmp_path, _model("unused"), visit) == (200, 401, 303)
+
+
+def test_the_login_cookie_is_https_only_and_lasts_thirty_days(tmp_path: Path) -> None:
+    async def visit(client: httpx.AsyncClient) -> str:
+        answer = await client.post("/api/login", json={"password": PASSWORD})
+        return answer.headers["set-cookie"]
+
+    cookie = _visit(tmp_path, _model("unused"), visit, log_in=False)
+
+    assert "Max-Age=2592000" in cookie
+    assert "secure" in cookie.lower()
+    assert "samesite=lax" in cookie.lower()

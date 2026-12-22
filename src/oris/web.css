@@ -152,3 +152,7 @@ select {
   color: var(--text);
   font: inherit;
 }
+
+.login { max-width: 22rem; margin: 6rem auto; }
+.login label { display: block; margin: 0.75rem 0; }
+.login input { display: block; width: 100%; margin-top: 0.25rem; }

@@ -8,6 +8,38 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-22 — oMLX updates through its own updater
+
+Updating oMLX used to mean downloading the new app in Safari and copying it
+over the old one. That broke the service twice in one go. The download carried
+macOS's quarantine flag, so the next start of the `bot` service froze behind a
+first-launch prompt that nobody could see, until a reboot. And replacing the
+app while the old server was still running left that server broken.
+
+Updates now go through the menu bar updater built into the app. It downloads
+the release itself, checks its signature, clears the quarantine flag, and only
+swaps the app once the app has quit. The updater does not know that the server
+runs as a separate `bot` service, so the service is stopped around it:
+
+1. `sudo launchctl bootout system/com.omlx.server`
+2. Open oMLX from the admin account, run Update, then quit it.
+3. `sudo launchctl bootstrap system /Library/LaunchDaemons/com.omlx.server.plist`
+4. Check that port 8000 is owned by `bot`.
+
+Two settings make this work. The admin account has an oMLX settings file that
+only turns off starting a server when the app opens. Without it the app shows
+its first-run wizard, and finishing the wizard starts a second server under
+the admin account. The service also sets `OMLX_SUPERVISED=launchd`, as oMLX's
+own Homebrew recipe does, which makes the Restart button on oMLX's admin page
+work: the server exits and launchd starts it again.
+
+A script that cleared the quarantine flag was rejected, because it duplicates
+what the updater already does. Installing oMLX with Homebrew was rejected
+because Qwen3.5 needs oMLX's custom kernels. Only the app ships them ready-built.
+A Homebrew build needs full Xcode, or the model quietly runs slower.
+
+The procedure was first used on the mini on 2026-12-22 and worked as written.
+
 ## 2026-12-13 — Long requests no longer swamp the Troubleshooting page
 
 A pasted script as a chat request filled the Activity table cell and the

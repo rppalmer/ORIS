@@ -929,36 +929,6 @@ treated as accepted precedent.
   `sudo launchctl kickstart -k system/local.oris.<service>`. If the labels ever
   change again, the rule must change with them.
 
-- [ ] **Make oMLX updates as simple as the app intends.** Added 2026-12-09.
-  Decided 2026-12-13: use oMLX's own menu bar updater rather than a script or
-  a Homebrew install. Its source shows it downloads the release itself, checks
-  the signature, clears the quarantine flag before anything starts from the new
-  copy, and swaps the app only after the app has quit. That removes the
-  Gatekeeper hang. Homebrew was rejected: Qwen3.5 needs oMLX's custom kernels,
-  which only the app ships ready-built, and a Homebrew build needs full Xcode
-  or silently runs slower.
-
-  The updater does not know about the `bot` service, so it is used with the
-  service stopped around it:
-
-  1. `sudo launchctl bootout system/com.omlx.server`
-  2. Open oMLX from the admin account, run Update, then quit it.
-  3. `sudo launchctl bootstrap system /Library/LaunchDaemons/com.omlx.server.plist`
-  4. Check that port 8000 is owned by `bot`.
-
-  The admin account has a `~/.omlx/settings.json` holding only
-  `auto_start_on_launch: false`. Without it the app shows its first-run wizard,
-  and finishing that wizard starts a second server under the admin account.
-  With it the app shows only the menu bar, starts nothing, and still offers
-  Update. That much was checked on 2026-12-13. The update itself was not, because
-  no newer release existed. Run the procedure at the next release and close
-  this item if it works.
-
-  The service also gets `OMLX_SUPERVISED=launchd`, which oMLX's own Homebrew
-  recipe sets. With it, the Restart button on oMLX's admin page shuts the
-  server down and launchd starts it again, so a restart after copying in models
-  needs no `sudo`. Not yet seen working on the mini.
-
 - [x] **Give the scheduler one event loop for its lifetime.** Done 2026-09-19.
   It ran a `BackgroundScheduler` and wrapped each job in `asyncio.run`, so
   every firing got a loop that closed when the job ended, inside a process
@@ -1065,9 +1035,8 @@ Scheduled runs are treated as working. The overnight podcast job has run
 unattended on the mini since September, and the failure it showed was fixed on
 2026-09-19.
 
-Next is the service and oMLX work under "Mac mini service": restarting
-services without root, and making oMLX updates one safe step. The labels were
-renamed to `local.oris.<service>` on 2026-12-13, and the mini runs all three
-services under them.
+The oMLX update procedure was proved on the mini on 2026-12-22. What is left
+under "Mac mini service" is small: deciding whether `orisctl restart` should
+use `bot`'s sudo rule.
 
 Dynamic MCP exploration remains unapproved.

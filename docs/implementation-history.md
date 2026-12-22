@@ -8,6 +8,30 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-22 — `orisctl restart` works without sudo
+
+Every `orisctl` action that changes a service demanded root, so restarting the
+scheduler after a `git pull` meant `sudo` and an admin password. That was the
+most common thing anyone did to the services, and the account the services run
+as could not do it at all.
+
+Now `orisctl restart`, run without root, asks `sudo` for one command:
+`launchctl kickstart -k` on that one service. A sudoers rule on the mini allows
+the service account exactly that command for each service, plus oMLX's, with no
+password and nothing else. Anyone else gets sudo's usual password prompt. A
+stopped service still needs root, because starting one loads a definition
+file, and no narrow rule covers that.
+
+Putting `orisctl` itself in the sudoers rule was rejected. `orisctl` lives in
+the project's virtual environment, which the service account can change. A
+rule allowing it would let that account run any code it liked as root. The
+rule names `launchctl`, a system program nobody but root can change, with its
+arguments fixed. That gives the account nothing new, since the services
+already run as it.
+
+The rule was set up and checked on the mini on 2026-12-13: `sudo -l` lists
+only the four commands, and `sudo -n ls` as the service account is refused.
+
 ## 2026-12-22 — oMLX updates through its own updater
 
 Updating oMLX used to mean downloading the new app in Safari and copying it

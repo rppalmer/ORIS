@@ -302,16 +302,37 @@ as your own account, not as root. Run these from the project folder:
 ```shell
 cd ~/Projects/ORIS
 .venv/bin/orisctl scheduler status
-sudo .venv/bin/orisctl scheduler restart
+.venv/bin/orisctl scheduler restart
 sudo .venv/bin/orisctl scheduler stop
 sudo .venv/bin/orisctl scheduler start
 sudo .venv/bin/orisctl scheduler install
 sudo .venv/bin/orisctl scheduler uninstall
 ```
 
-Checking the status needs no special rights. Everything that changes the
+Checking the status needs no special rights. Everything else that changes the
 service needs `sudo`, because macOS only lets root manage system services, even
-ones that run as an ordinary account. Call `orisctl` from `.venv/bin` rather
+ones that run as an ordinary account.
+
+Restarting a running service is the exception, because it is the one you do
+often. `orisctl restart` asks `sudo` for itself, for exactly one command:
+`launchctl kickstart -k system/local.oris.<service>`. Your password is asked for
+as usual. To let the account the services run as restart them with no
+password, and do nothing else as root, add a sudoers rule from an admin
+account. Name the file without a dot, or macOS ignores it:
+
+```shell
+sudo visudo -f /etc/sudoers.d/oris-restart
+```
+
+```text
+<account> ALL=(root) NOPASSWD: /bin/launchctl kickstart -k system/local.oris.scheduler
+<account> ALL=(root) NOPASSWD: /bin/launchctl kickstart -k system/local.oris.phoenix
+<account> ALL=(root) NOPASSWD: /bin/launchctl kickstart -k system/local.oris.web
+```
+
+This gives that account nothing new. The services already run as it, and their
+definitions are root-owned files it cannot change. A stopped service still
+needs `sudo .venv/bin/orisctl <service> start`. Call `orisctl` from `.venv/bin` rather
 than through `uv run` when using `sudo`. Under `sudo`, `uv run` itself runs as
 root and can leave files in the project that your account then cannot change.
 
@@ -333,14 +354,13 @@ over the network and never imports it:
 uv tool install "arize-phoenix==19.6.0"
 ```
 
-Run it as a system service, managed the same way as the scheduler, with `sudo`
-for anything that changes it:
+Run it as a system service, managed the same way as the scheduler:
 
 ```shell
 cd ~/Projects/ORIS
 .venv/bin/orisctl phoenix status
 sudo .venv/bin/orisctl phoenix install
-sudo .venv/bin/orisctl phoenix restart
+.venv/bin/orisctl phoenix restart
 sudo .venv/bin/orisctl phoenix stop
 sudo .venv/bin/orisctl phoenix uninstall
 ```
@@ -408,7 +428,7 @@ above applies at every hour, not only while you have it open.
 cd ~/Projects/ORIS
 .venv/bin/orisctl web status
 sudo .venv/bin/orisctl web install
-sudo .venv/bin/orisctl web restart
+.venv/bin/orisctl web restart
 sudo .venv/bin/orisctl web stop
 sudo .venv/bin/orisctl web uninstall
 ```

@@ -1,5 +1,6 @@
 """Tests for the LaunchDaemon management behind `orisctl`."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,6 @@ from oris.launch_agent import (
 SERVICE_ACTIONS = (
     launch_agent.start,
     launch_agent.stop,
-    launch_agent.restart,
     launch_agent.install,
     launch_agent.uninstall,
 )
@@ -35,8 +35,8 @@ def test_every_action_that_changes_the_job_refuses_without_root(
 ) -> None:
     """Bootstrapping, booting out and kickstarting all address the system domain.
 
-    Only `install` and `uninstall` write the plist, but all five change a job
-    that belongs to root, so all five have to say so rather than letting
+    Only `install` and `uninstall` write the plist, but all four change a job
+    that belongs to root, so all four have to say so rather than letting
     `launchctl` fail with a called-process traceback.
     """
     monkeypatch.setattr(launch_agent.os, "geteuid", lambda: 501)
@@ -72,12 +72,60 @@ def test_the_refusal_separates_the_domain_from_the_service_account(
     assert "unprivileged account" in message
 
 
+class _Result:
+    def __init__(self, returncode: int) -> None:
+        self.returncode = returncode
+
+
+def test_restart_without_root_asks_sudo_for_only_the_kickstart(
+    paths, monkeypatch
+) -> None:
+    """The command sent to sudo must match the narrow sudoers rule exactly.
+
+    The rule allows one `launchctl kickstart -k` per service and nothing else,
+    so any other shape would be refused or would need a wider rule.
+    """
+    paths = replace(paths, installed=paths.rendered)
+    paths.installed.parent.mkdir(parents=True)
+    paths.installed.write_text("plist")
+    monkeypatch.setattr(launch_agent.os, "geteuid", lambda: 501)
+    ran: list[list[str]] = []
+
+    def run(command, **_):
+        ran.append(command)
+        return _Result(0)
+
+    monkeypatch.setattr(launch_agent.subprocess, "run", run)
+
+    launch_agent.restart(paths)
+
+    assert ran[-1] == [
+        "/usr/bin/sudo",
+        "/bin/launchctl",
+        "kickstart",
+        "-k",
+        "system/local.oris.scheduler",
+    ]
+
+
+def test_restart_without_root_refuses_to_start_a_stopped_service(
+    paths, monkeypatch
+) -> None:
+    """Bootstrapping needs root, and no sudoers rule covers it."""
+    paths = replace(paths, installed=paths.rendered)
+    paths.installed.parent.mkdir(parents=True)
+    paths.installed.write_text("plist")
+    monkeypatch.setattr(launch_agent.os, "geteuid", lambda: 501)
+    monkeypatch.setattr(launch_agent.subprocess, "run", lambda command, **_: _Result(1))
+
+    with pytest.raises(PermissionError, match="Re-run with sudo"):
+        launch_agent.restart(paths)
+
+
 def test_the_daemon_is_addressed_in_the_system_domain() -> None:
     """Not `gui/<uid>`, which exists only while its user is logged in."""
     assert domain_target() == "system"
-    assert (
-        service_target(label_for("scheduler")) == "system/local.oris.scheduler"
-    )
+    assert service_target(label_for("scheduler")) == "system/local.oris.scheduler"
 
 
 def test_managing_a_service_needs_neither_the_checkout_nor_the_account(

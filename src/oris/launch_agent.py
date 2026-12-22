@@ -21,6 +21,7 @@ from pathlib import Path
 from string import Template
 
 LAUNCHCTL = Path("/bin/launchctl")
+SUDO = Path("/usr/bin/sudo")
 PLUTIL = Path("/usr/bin/plutil")
 LAUNCH_DAEMONS = Path("/Library/LaunchDaemons")
 
@@ -271,15 +272,24 @@ def uninstall(paths: LaunchAgentPaths) -> None:
 
 
 def restart(paths: LaunchAgentPaths) -> None:
-    """Start an installed service or restart the loaded service."""
-    require_root("Restarting a LaunchDaemon")
+    """Start an installed service or restart the loaded service.
+
+    Without root, a running service is restarted through `sudo` with exactly
+    the `launchctl kickstart -k` command a narrow sudoers rule can allow, so
+    the service account can restart it with no password and no wider rights.
+    Anyone else is asked for their password by sudo. Starting a stopped
+    service still needs root, because no such rule covers it.
+    """
     if not paths.installed.is_file():
         raise FileNotFoundError(f"LaunchAgent is not installed: {paths.installed}")
+    kickstart = [str(LAUNCHCTL), "kickstart", "-k", service_target(paths.label)]
+    if os.geteuid() != 0:
+        if not is_loaded(paths.label):
+            require_root("Starting a stopped LaunchDaemon")
+        subprocess.run([str(SUDO), *kickstart], check=True)
+        return
     if is_loaded(paths.label):
-        subprocess.run(
-            [str(LAUNCHCTL), "kickstart", "-k", service_target(paths.label)],
-            check=True,
-        )
+        subprocess.run(kickstart, check=True)
     else:
         subprocess.run(
             [str(LAUNCHCTL), "bootstrap", domain_target(), str(paths.installed)],

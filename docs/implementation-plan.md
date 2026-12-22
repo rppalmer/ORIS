@@ -914,29 +914,6 @@ treated as accepted precedent.
 
   Nothing needed migrating. The read-state table creates itself on first use.
 
-- [ ] **Manage the services without root.** Added 2026-12-09. The services
-  stay system LaunchDaemons running as `bot`, because they must start at boot
-  with nobody logged in. Only managing them needs root.
-
-  Decided 2026-12-13: a sudo rule in `/etc/sudoers.d/oris-restart` lets `bot`
-  run exactly `launchctl kickstart -k` for `system/local.oris.scheduler`,
-  `system/local.oris.phoenix`, `system/local.oris.web` and
-  `system/com.omlx.server`, with no password,
-  and nothing else. It grants nothing new: the services already run as `bot`,
-  and their definitions are root-owned files `bot` cannot change. The file name
-  must have no dot in it, or macOS skips it without saying so.
-
-  Confirmed on the mini the same day. `sudo -l -U bot` lists only the four
-  commands, a restart of the web service ran without a password, and
-  `sudo -n ls` as `bot` was refused. The services were reinstalled under the
-  `local.oris.*` labels in the same session.
-
-  Still open: decide whether `orisctl restart` should use the rule, since
-  today `orisctl` demands root itself and the rule covers `launchctl`, not
-  `orisctl`. Until then, `bot` restarts a service with
-  `sudo launchctl kickstart -k system/local.oris.<service>`. If the labels ever
-  change again, the rule must change with them.
-
 - [x] **Give the scheduler one event loop for its lifetime.** Done 2026-09-19.
   It ran a `BackgroundScheduler` and wrapped each job in `asyncio.run`, so
   every firing got a loop that closed when the job ended, inside a process
@@ -1043,8 +1020,8 @@ Scheduled runs are treated as working. The overnight podcast job has run
 unattended on the mini since September, and the failure it showed was fixed on
 2026-09-19.
 
-The oMLX update procedure was proved on the mini on 2026-12-22. What is left
-under "Mac mini service" is small: deciding whether `orisctl restart` should
-use `bot`'s sudo rule.
+The Mac mini service work is finished: oMLX updates through its own updater,
+and the service account restarts services without a password. Next is to
+choose from the backlog.
 
 Dynamic MCP exploration remains unapproved.

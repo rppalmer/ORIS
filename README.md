@@ -433,19 +433,27 @@ certificate.
 
 The certificate comes from [mkcert](https://github.com/FiloSottile/mkcert),
 which makes certificates your own devices trust. Do this once, from an admin
-account on the ORIS machine. Name every address you will open the site by:
+account on the ORIS machine, in a folder that account can write to. Name every
+address you will open the site by:
 
 ```shell
 brew install mkcert
-mkcert -install
+cd ~
 mkcert -cert-file cert.pem -key-file key.pem <oris-machine>.local <ip-address> localhost
 ```
 
-Then give both files to the account the site runs as, readable only by it:
+The first run also creates mkcert's own certificate authority, which your
+devices trust below. `mkcert -install` is not needed: it only makes the ORIS
+machine itself trust the certificate, and over SSH it fails, because macOS
+asks for permission on the screen.
+
+Then give both files to the account the site runs as, readable only by it, and
+remove the copies:
 
 ```shell
 sudo install -d -o <account> -m 700 ~<account>/.oris/tls
 sudo install -o <account> -m 600 cert.pem key.pem ~<account>/.oris/tls/
+rm cert.pem key.pem
 ```
 
 Make a new certificate if the machine's name or address changes, and when this

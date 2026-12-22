@@ -1,5 +1,14 @@
 // The site's navigation, kept here so every page shows the same links.
 (() => {
+  // A login that expires while a page is open answers 401 to the page's next
+  // request; send the person to log in rather than showing a broken page.
+  const fetchOnce = window.fetch.bind(window);
+  window.fetch = async (...request) => {
+    const response = await fetchOnce(...request);
+    if (response.status === 401) location.assign("/login");
+    return response;
+  };
+
   const PAGES = [
     ["Chat", "/"],
     ["Tools", "/tools"],
@@ -30,4 +39,13 @@
     link.href = href === "/" ? sessionStorage.getItem("oris-chat") ?? "/" : href;
     nav.append(link);
   }
+
+  const logOut = document.createElement("button");
+  logOut.textContent = "Log out";
+  logOut.className = "log-out";
+  logOut.addEventListener("click", async () => {
+    await fetchOnce("/api/logout", { method: "POST" });
+    location.assign("/login");
+  });
+  nav.append(logOut);
 })();

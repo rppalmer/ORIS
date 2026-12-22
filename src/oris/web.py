@@ -16,6 +16,7 @@ Troubleshooting says whether the services and ThreatSyft are working, and shows
 what each traced run did, from the traces Phoenix collected.
 """
 
+import argparse
 import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -44,7 +45,7 @@ from starlette.routing import Route
 
 from oris.chat import REQUEST_FAILURE_MESSAGE, run_turn
 from oris.commands import phase_label, working_label
-from oris.config import load_settings
+from oris.config import ORIS_HOME, load_settings
 from oris.knowledge import KnowledgeRepository
 from oris.launch_agent import SERVICES, LaunchAgentPaths, service_state
 from oris.net_razor import call_net_razor_tool
@@ -73,6 +74,9 @@ from oris.web_login import WebLogin, login_middleware, login_routes
 
 HOST = "0.0.0.0"
 PORT = 8420
+TLS_DIRECTORY = ORIS_HOME / "tls"
+CERTIFICATE = TLS_DIRECTORY / "cert.pem"
+CERTIFICATE_KEY = TLS_DIRECTORY / "key.pem"
 CHAT_PAGE = Path(__file__).with_name("web_chat.html")
 TOOLS_PAGE = Path(__file__).with_name("web_tools.html")
 TROUBLESHOOTING_PAGE = Path(__file__).with_name("web_troubleshooting.html")
@@ -615,6 +619,12 @@ def create_app(
 
 async def _serve() -> None:
     """Compile the graph and serve the site until stopped."""
+    if not (CERTIFICATE.is_file() and CERTIFICATE_KEY.is_file()):
+        raise SystemExit(
+            f"The site needs an HTTPS certificate at {CERTIFICATE} and its key at "
+            f"{CERTIFICATE_KEY}. Without them the password would cross the network "
+            'unencrypted. See "Web site" in the README for the mkcert steps.'
+        )
     settings = load_settings()
     database_path = settings.checkpoint_database_path
     database_path.parent.mkdir(parents=True, exist_ok=True)
@@ -644,9 +654,30 @@ async def _serve() -> None:
             phoenix_url=settings.phoenix_url,
             login=WebLogin(),
         )
-        await uvicorn.Server(uvicorn.Config(app, host=HOST, port=PORT)).serve()
+        config = uvicorn.Config(
+            app,
+            host=HOST,
+            port=PORT,
+            ssl_certfile=str(CERTIFICATE),
+            ssl_keyfile=str(CERTIFICATE_KEY),
+        )
+        await uvicorn.Server(config).serve()
 
 
 def main() -> None:
-    """Start the ORIS web site."""
+    """Start the ORIS web site, or reset its password."""
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument(
+        "--reset-password",
+        action="store_true",
+        help="delete the stored password, so the setup page returns",
+    )
+    if parser.parse_args().reset_password:
+        WebLogin().reset()
+        print(
+            "Password deleted. Restart the site to log out every device:\n"
+            "    .venv/bin/orisctl web restart\n"
+            "Then open the site and set a new password."
+        )
+        return
     asyncio.run(_serve())

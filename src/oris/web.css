@@ -156,3 +156,11 @@ select {
 .login { max-width: 22rem; margin: 6rem auto; }
 .login label { display: block; margin: 0.75rem 0; }
 .login input { display: block; width: 100%; margin-top: 0.25rem; }
+nav .log-out {
+  margin-left: auto;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-size: inherit;
+}
+nav .log-out:hover { color: var(--text); }

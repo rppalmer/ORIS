@@ -8,6 +8,20 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-22 — Reinstalling a running service no longer fails
+
+Reinstalling the scheduler on the mini while it was running failed with
+"Bootstrap failed: 5: Input/output error". `orisctl install` stops the old
+service and then loads the new one, but `launchctl bootout` can return while
+the old process is still exiting, and launchd refuses to load a service it
+still holds. Running `orisctl scheduler start` a moment later worked, which
+confirmed the cause.
+
+Stopping now waits until launchd no longer knows the service, for up to 30
+seconds, before returning. That covers the 20 seconds launchd gives a process
+to exit before killing it. Earlier installs never hit this because nothing was
+running under the new labels yet.
+
 ## 2026-12-22 — The job schedule moved out of the repository
 
 `schedules.toml` had been tracked since the first commit, when its jobs were

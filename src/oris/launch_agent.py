@@ -15,6 +15,7 @@ import grp
 import os
 import pwd
 import subprocess
+import time
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
@@ -23,6 +24,12 @@ from string import Template
 from oris.schedules import DEFAULT_SCHEDULE_FILE
 
 LAUNCHCTL = Path("/bin/launchctl")
+STOP_TIMEOUT_SECONDS = 30
+"""How long to wait for a stopped service to leave launchd.
+
+launchd gives a process 20 seconds to exit after asking it to stop before
+killing it, so this covers that with room to spare.
+"""
 SUDO = Path("/usr/bin/sudo")
 PLUTIL = Path("/usr/bin/plutil")
 LAUNCH_DAEMONS = Path("/Library/LaunchDaemons")
@@ -244,13 +251,28 @@ def start(paths: LaunchAgentPaths) -> None:
 
 
 def stop(paths: LaunchAgentPaths) -> None:
-    """Unload the LaunchAgent if it is currently running."""
+    """Unload the service, and return only once launchd has let it go.
+
+    `launchctl bootout` can return while the old process is still exiting.
+    Loading the service again in that window fails with "Bootstrap failed: 5:
+    Input/output error", which is what a reinstall over a running scheduler
+    did on the mini on 2026-12-22.
+    """
     require_root("Stopping a LaunchDaemon")
-    if is_loaded(paths.label):
-        subprocess.run(
-            [str(LAUNCHCTL), "bootout", service_target(paths.label)],
-            check=True,
-        )
+    if not is_loaded(paths.label):
+        return
+    subprocess.run(
+        [str(LAUNCHCTL), "bootout", service_target(paths.label)],
+        check=True,
+    )
+    deadline = time.monotonic() + STOP_TIMEOUT_SECONDS
+    while is_loaded(paths.label):
+        if time.monotonic() > deadline:
+            raise TimeoutError(
+                f"{paths.label} was still loaded {STOP_TIMEOUT_SECONDS}s after "
+                "being stopped."
+            )
+        time.sleep(0.5)
 
 
 def install(paths: LaunchAgentPaths) -> None:

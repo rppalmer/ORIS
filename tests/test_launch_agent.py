@@ -122,6 +122,29 @@ def test_restart_without_root_refuses_to_start_a_stopped_service(
         launch_agent.restart(paths)
 
 
+def test_stop_returns_only_once_launchd_has_let_the_service_go(
+    paths, monkeypatch
+) -> None:
+    """Install loads the service straight after stopping it.
+
+    If stop returned while launchd still held the old service, that load would
+    fail, so stop must keep checking until the service is gone.
+    """
+    monkeypatch.setattr(launch_agent.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(launch_agent.time, "sleep", lambda _: None)
+    answers = iter([True, True, True, False])
+    monkeypatch.setattr(launch_agent, "is_loaded", lambda _: next(answers))
+    ran: list[list[str]] = []
+    monkeypatch.setattr(
+        launch_agent.subprocess, "run", lambda command, **_: ran.append(command)
+    )
+
+    launch_agent.stop(paths)
+
+    assert ran == [["/bin/launchctl", "bootout", "system/local.oris.scheduler"]]
+    assert next(answers, "drained") == "drained"
+
+
 def test_the_daemon_is_addressed_in_the_system_domain() -> None:
     """Not `gui/<uid>`, which exists only while its user is logged in."""
     assert domain_target() == "system"

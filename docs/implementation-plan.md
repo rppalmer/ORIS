@@ -579,6 +579,14 @@ That is why the run had nothing to work with.
   read-only plus a manual trigger, which is what the missed-run diagnosis
   actually needed. Do this after the podcast items above: scheduling a job that
   has never successfully run would be scheduling a guess.
+- [ ] **Add and change scheduled jobs from the web site.** Added 2026-12-22,
+  to discuss once the current work is done. Today a job is added by editing
+  `schedules.toml` and restarting the scheduler; the site can only list jobs
+  and run one now. The question to settle first is the one above:
+  `schedules.toml` is version-controlled, so a page that writes it makes the
+  file on the mini differ from the repository, and the next `git pull` has to
+  deal with that. Options include moving the job list out of the repository,
+  or keeping the file and having the site write it and restart the scheduler.
 - [ ] **Read a summary aloud.** Ryan wants to listen to podcast catch-ups and
   reports rather than read them. Open before anything is built: whether this is
   one audio file per run or one per episode; whether it is generated every time

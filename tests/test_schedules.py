@@ -10,11 +10,11 @@ from pydantic import ValidationError
 from oris.schedules import load_schedule_config, next_run_time
 
 
-def test_project_schedule_file_contains_approved_weekday_job() -> None:
-    """The committed file retains the approved weekday research job."""
+def test_example_schedule_file_is_a_valid_schedule() -> None:
+    """A user who copies the example gets a schedule the scheduler accepts."""
     project_root = Path(__file__).parents[1]
 
-    config = load_schedule_config(project_root / "schedules.toml")
+    config = load_schedule_config(project_root / "schedules.example.toml")
     job = next(job for job in config.jobs if job.id == "weekday-ai-news")
 
     assert config.timezone == "America/Detroit"

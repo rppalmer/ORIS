@@ -313,12 +313,12 @@ def run_job_by_id(
 def main() -> None:
     """Run one named job manually without starting a scheduler."""
     parser = argparse.ArgumentParser(description=main.__doc__)
-    parser.add_argument("job_id", help="Enabled job ID from schedules.toml")
+    parser.add_argument("job_id", help="Enabled job ID from the schedule file")
     parser.add_argument(
         "--schedule-file",
         type=Path,
         default=DEFAULT_SCHEDULE_FILE,
-        help="Schedule configuration path (default: schedules.toml)",
+        help="Schedule configuration path (default: ~/.oris/schedules.toml)",
     )
     args = parser.parse_args()
 

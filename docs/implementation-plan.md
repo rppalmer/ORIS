@@ -78,9 +78,8 @@ by both front ends. A tabbed terminal interface, `oris-tui`, was removed on
 Local Phoenix tracing, the project-owned APScheduler runtime, and scheduled run
 history are working. The scheduler can run Web Research or Podcast
 Catch-up directly from a validated `schedules.toml` entry. Only the scheduled
-path transcribes a whole catch-up; in chat, only a named show does. No recurring
-catch-up job is enabled in the committed schedule because its timing and work
-budget have not been chosen. The scheduled podcast path ran end to end for the
+path transcribes a whole catch-up; in chat, only a named show does. The
+scheduled podcast path ran end to end for the
 first time on 2026-09-05, transcribing two episodes with local Whisper.
 
 The scheduler, Phoenix and the web site install as system LaunchDaemons through
@@ -574,8 +573,8 @@ That is why the run had nothing to work with.
   Done 2026-09-05: `/schedule run <job>` starts one now, in both the terminal
   interface and the CLI, off the drawing thread and without cancelling the
   conversation. Nothing is left on this item. Editing schedules is a separate
-  question — `schedules.toml` is version-controlled and project-owned by ADR
-  002, and an interface that writes it becomes a second source of truth. Start
+  question — an interface that writes `schedules.toml` must stay the only
+  source of truth for jobs, not a second one. Start
   read-only plus a manual trigger, which is what the missed-run diagnosis
   actually needed. Do this after the podcast items above: scheduling a job that
   has never successfully run would be scheduling a guess.
@@ -584,13 +583,9 @@ That is why the run had nothing to work with.
   `schedules.toml` and restarting the scheduler; the site can only list jobs
   and run one now.
 
-  First, `schedules.toml` should leave the repository. It has been tracked
-  since the first commit, when the jobs in it were the project's own. They are
-  really each user's choice, like `~/.oris/.env`. Tracked, a user's edits make
-  the mini's checkout differ from the repository, and a page that writes the
-  file would do the same. Likely shape: the jobs live under `~/.oris`, and the
-  repository keeps an example. ADR 002 calls the file project-owned, so it
-  changes too.
+  The file left the repository on 2026-12-22 and now lives in
+  `~/.oris/schedules.toml`, so a page that writes it no longer makes the
+  checkout differ from the repository.
 - [ ] **Read a summary aloud.** Ryan wants to listen to podcast catch-ups and
   reports rather than read them. Open before anything is built: whether this is
   one audio file per run or one per episode; whether it is generated every time
@@ -890,7 +885,7 @@ treated as accepted precedent.
   anything -- a plist on disk that launchd never loaded looks exactly like a
   working install until the machine reboots without it.
 - [x] **Use service-owned paths.** The rendered plist sets `WorkingDirectory`
-  to the checkout, so `schedules.toml` and `artifacts/scheduled/` resolve
+  to the checkout, so `artifacts/scheduled/` resolves
   under launchd rather than against whatever directory a process started in.
   That was a real defect twice on 2026-09-05.
 - [x] **Deploy to the mini.** Done 2026-09-10 by Ryan. Three checkouts in a

@@ -31,7 +31,7 @@ reports. It is read-only with respect to external systems.
   selects it, because enrichment sends indicators to third-party providers.
 - SQLite stores resumable chat sessions and a separate searchable archive of
   successful chat exchanges and scheduled reports.
-- APScheduler runs validated jobs from the project-owned `schedules.toml` file
+- APScheduler runs validated jobs from your `~/.oris/schedules.toml` file
   and writes timestamped Markdown reports and JSON run records.
 - Optional Phoenix tracing stays on the local machine. LangSmith tracing is
   disabled by configuration.
@@ -251,7 +251,7 @@ re-clone and is the same data whatever directory ORIS was started in:
   The web site reads `phoenix.db` from here, read-only.
 
 Two directories stay in the checkout, because they belong to the project rather
-than to you and are read alongside `schedules.toml` and `evaluations/`:
+than to you and are read alongside `evaluations/`:
 
 - `artifacts/scheduled/<job-id>/` contains scheduled Markdown reports and JSON
   run records.
@@ -263,9 +263,18 @@ automatically inserted into a new session's context.
 
 ## Scheduled jobs
 
-`schedules.toml` is the single source of truth for recurring jobs. It currently
-contains an enabled weekday Web Research job. The scheduler also supports
-bounded Podcast Catch-up jobs; the feed list remains in Net-Razor.
+Recurring jobs live in `~/.oris/schedules.toml`, beside `.env`. The jobs are
+yours, so the file is not part of the repository. Start from the example, as
+the account the scheduler runs as:
+
+```shell
+cp schedules.example.toml ~/.oris/schedules.toml
+```
+
+The example has a weekday Web Research job and an overnight Podcast Catch-up
+job. The feed list for podcasts stays in Net-Razor. Restart the scheduler after
+changing the file, because it only reads it when it starts. `orisctl` refuses
+to install the scheduler until the file exists.
 
 ```toml
 [[jobs]]
@@ -537,9 +546,10 @@ not stop it, and it appears in the history when it finishes. Pressing **Run now*
 again while that job is still running does nothing. The job runs inside the web
 server, not the scheduler, so it does not wait for the scheduler or stop it.
 
-The page shows the history of the machine serving the site, and it reads
-`schedules.toml` and `artifacts/scheduled` from the folder the site was started
-in, so start `oris-web` from the project folder.
+The page shows the history of the machine serving the site. It reads the jobs
+from `~/.oris/schedules.toml` of the account running the site, and the history
+from `artifacts/scheduled` in the folder the site was started in, so start
+`oris-web` from the project folder.
 
 **Troubleshooting** is for checking that ORIS is working and seeing what it did.
 

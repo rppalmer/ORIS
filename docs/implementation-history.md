@@ -8,6 +8,30 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-22 — The job schedule moved out of the repository
+
+`schedules.toml` had been tracked since the first commit, when its jobs were
+the ones being built and tested. The jobs are really each user's choice, like
+the settings in `.env`. While the file was tracked, editing a job on the mini
+made the mini's checkout differ from the repository, and a `git pull` could
+then clash with it. A web page that edits jobs, which is on the backlog, would
+have caused the same clash every time.
+
+The schedule now lives in `~/.oris/schedules.toml`, beside `.env`. The
+repository carries `schedules.example.toml` to copy from, as it does
+`.env.example`, and `.gitignore` refuses a `schedules.toml` in the checkout so a
+copy made in the wrong place is never committed.
+
+The scheduler service no longer passes the file's path. It reads the default,
+which follows the account it runs as. `orisctl` still refuses to install the
+scheduler without the file, and checks the home folder of the account the
+service will run as, not that of whoever ran `orisctl`. Under `sudo` those
+differ.
+
+Keeping the file in the project folder but ignored by git was rejected. It
+would have worked, but everything else that belongs to the user already lives
+in `~/.oris`, where no checkout can commit it by accident.
+
 ## 2026-12-22 — `orisctl restart` works without sudo
 
 Every `orisctl` action that changes a service demanded root, so restarting the

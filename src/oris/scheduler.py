@@ -91,7 +91,7 @@ def main() -> None:
         "--schedule-file",
         type=Path,
         default=DEFAULT_SCHEDULE_FILE,
-        help="Schedule configuration path (default: schedules.toml)",
+        help="Schedule configuration path (default: ~/.oris/schedules.toml)",
     )
     args = parser.parse_args()
 

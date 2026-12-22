@@ -16,7 +16,7 @@ from pydantic import (
     model_validator,
 )
 
-from oris.config import NonEmptyString
+from oris.config import ORIS_HOME, NonEmptyString
 from oris.search import SearchCategory
 
 JobId = Annotated[
@@ -100,8 +100,12 @@ class ScheduleConfig(BaseModel):
         return self
 
 
-DEFAULT_SCHEDULE_FILE = Path("schedules.toml")
-"""Where the schedule lives, relative to the working directory.
+DEFAULT_SCHEDULE_FILE = ORIS_HOME / "schedules.toml"
+"""Where the schedule lives: beside `.env`, because the jobs are each user's own.
+
+The repository carries `schedules.example.toml` to copy from, the way it
+carries `.env.example`. Kept out of the checkout so editing a job never makes
+the checkout differ from the repository.
 
 One constant rather than the same literal in each caller, so a command that
 shows the schedule cannot end up reading a different file from the one the

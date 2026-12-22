@@ -1,3 +1,6 @@
+# Copy this to ~/.oris/schedules.toml, as the account the scheduler runs as,
+# and edit the jobs there. Restart the scheduler after changing it.
+
 timezone = "America/Detroit"
 
 [[jobs]]

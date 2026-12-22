@@ -25,8 +25,10 @@ single-machine deployment.
 
 ### Short term: local scheduler
 
-- The project-root `schedules.toml` file will be the source of truth for job
-  definitions and cron expressions.
+- The `schedules.toml` file will be the source of truth for job definitions and
+  cron expressions. Amended 2026-12-22: it lives in `~/.oris/`, not the
+  project root, because the jobs are each user's own. The repository carries
+  `schedules.example.toml` to copy from.
 - Python's standard-library `tomllib` will read the file. Existing Pydantic
   models will validate the complete configuration before any job is scheduled.
 - Jobs will select an allowlisted task name such as `web_research`. The file

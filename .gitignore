@@ -2,6 +2,9 @@
 .env
 .env.*
 !.env.example
+# Jobs are each user's own and live in ~/.oris/schedules.toml. Ignored here
+# too, so a copy made in the wrong place is never committed.
+/schedules.toml
 .venv/
 __pycache__/
 *.py[cod]

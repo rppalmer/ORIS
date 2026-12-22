@@ -201,7 +201,7 @@ follow the user to the Mac mini rather than following the checkout. The
 matching environment variables still override each path, which is how an
 existing installation keeps pointing at the directories it already has. Two
 directories stay in the checkout because they belong to the project and are
-read beside `schedules.toml` and `evaluations/`: scheduled run artifacts and
+read beside `evaluations/`: scheduled run artifacts and
 retained evaluation results.
 
 The complete provider responses behind a report are written to

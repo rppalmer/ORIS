@@ -1,6 +1,6 @@
 # ADR 003: A login for the web site
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-22
 
 ## Context

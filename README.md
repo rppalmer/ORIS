@@ -424,14 +424,65 @@ ORIS can serve a small web site to your local network:
 uv run oris-web
 ```
 
-Then open `http://<oris-machine>:8420` from that machine or any other device on
-the network. **There is no login**, so anyone who can reach that port can use it.
-Only run it on a network you trust.
+Then open `https://<oris-machine>:8420` from that machine or any other device
+on the network. The whole site is behind one password, and it only runs over
+HTTPS, so the password is never sent unencrypted. It will not start without a
+certificate.
 
-To keep it running in the background, install it as a system service, managed
-the same way as the scheduler. It then starts at boot with nobody logged in and
-restarts if it crashes. That also means it is always reachable, so the warning
-above applies at every hour, not only while you have it open.
+### Make the certificate
+
+The certificate comes from [mkcert](https://github.com/FiloSottile/mkcert),
+which makes certificates your own devices trust. Do this once, from an admin
+account on the ORIS machine. Name every address you will open the site by:
+
+```shell
+brew install mkcert
+mkcert -install
+mkcert -cert-file cert.pem -key-file key.pem <oris-machine>.local <ip-address> localhost
+```
+
+Then give both files to the account the site runs as, readable only by it:
+
+```shell
+sudo install -d -o <account> -m 700 ~<account>/.oris/tls
+sudo install -o <account> -m 600 cert.pem key.pem ~<account>/.oris/tls/
+```
+
+Make a new certificate if the machine's name or address changes, and when this
+one expires, after a couple of years.
+
+### Trust it on each device
+
+Each device that opens the site trusts mkcert's root certificate once. Find it
+with `mkcert -CAROOT`; the file is `rootCA.pem`. Copy only that file. The
+`rootCA-key.pem` beside it must never leave the ORIS machine.
+
+- **Mac:** open `rootCA.pem`, then in Keychain Access set it to Always Trust.
+- **iPhone or iPad:** AirDrop it, install the profile in Settings, then turn on
+  full trust under Settings › General › About › Certificate Trust Settings.
+
+### The password
+
+The first visit shows a page to set the password. **Set it straight after
+installing**: until a password exists, anyone on the network could set one. A
+login lasts 30 days on each device, and every page has a Log out link.
+
+If you forget it, run this as the account the site runs as, then open the site
+and set a new one:
+
+```shell
+.venv/bin/oris-web --reset-password
+.venv/bin/orisctl web restart
+```
+
+The restart also logs out every device, because the reset replaces the key that
+signs logins.
+
+### Run it in the background
+
+To keep it running, install it as a system service, managed the same way as the
+scheduler. It then starts at boot with nobody logged in and restarts if it
+crashes.
 
 ```shell
 cd ~/Projects/ORIS

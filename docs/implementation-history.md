@@ -8,6 +8,45 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-22 — The web site has a login
+
+The site had no login and ran on plain HTTP. Anyone on the network could read
+every conversation, every prompt sent to the model, threat reports and podcast
+summaries, and could start scheduled jobs. That was tolerable while the site
+only showed things. It stopped being tolerable once pages that change ORIS's
+settings were planned: whoever can change the model server address or the API
+key can send every prompt to a server of their choosing.
+
+The whole site is now behind one password. One gate in front of every request
+sends a visitor without a login to the login page, or to the setup page while
+no password exists, and refuses data requests with 401. The setup page works
+only while no password exists, so it cannot be used to take the site over
+later. A login lasts 30 days on each device. Starlette's own session support
+keeps it in a signed cookie, which is why `itsdangerous` is now a dependency.
+The password is a scrypt hash from Python's standard library. The hash and the
+cookie-signing key share one file in `~/.oris`, readable only by the account
+the site runs as. A reset deletes that file, which also logs out every device.
+
+The site serves HTTPS itself and refuses to start without a certificate, since
+a password over plain HTTP can be captured by anyone on the network. The
+certificate comes from mkcert, and each device trusts its root certificate
+once.
+
+Rejected: protecting only the editing pages, because the read-only ones are
+already private and every new page would need its own open-or-closed decision.
+Per-route markers were rejected for the same reason. A session table in ORIS's
+database was rejected because it rebuilds what Starlette provides, only to log
+out one device at a time. Let's Encrypt was rejected because a site that is not
+reachable from the internet needs a domain, a DNS provider with an API, and an
+API token on the mini that can change that domain's DNS. A self-signed
+certificate without mkcert was rejected because the browser warns about it
+every time. The full reasoning is in ADR 003.
+
+Checked on a MacBook over real HTTPS: plain HTTP is refused, a page before setup
+goes to `/setup`, data needs a login, setting the password logs you in, a wrong
+password is refused, log out locks the site again, and a reset brings setup
+back. The stored login file is mode 600.
+
 ## 2026-12-22 — Reinstalling a running service no longer fails
 
 Reinstalling the scheduler on the mini while it was running failed with

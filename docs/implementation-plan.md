@@ -582,11 +582,15 @@ That is why the run had nothing to work with.
 - [ ] **Add and change scheduled jobs from the web site.** Added 2026-12-22,
   to discuss once the current work is done. Today a job is added by editing
   `schedules.toml` and restarting the scheduler; the site can only list jobs
-  and run one now. The question to settle first is the one above:
-  `schedules.toml` is version-controlled, so a page that writes it makes the
-  file on the mini differ from the repository, and the next `git pull` has to
-  deal with that. Options include moving the job list out of the repository,
-  or keeping the file and having the site write it and restart the scheduler.
+  and run one now.
+
+  First, `schedules.toml` should leave the repository. It has been tracked
+  since the first commit, when the jobs in it were the project's own. They are
+  really each user's choice, like `~/.oris/.env`. Tracked, a user's edits make
+  the mini's checkout differ from the repository, and a page that writes the
+  file would do the same. Likely shape: the jobs live under `~/.oris`, and the
+  repository keeps an example. ADR 002 calls the file project-owned, so it
+  changes too.
 - [ ] **Read a summary aloud.** Ryan wants to listen to podcast catch-ups and
   reports rather than read them. Open before anything is built: whether this is
   one audio file per run or one per episode; whether it is generated every time

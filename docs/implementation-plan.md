@@ -578,14 +578,25 @@ That is why the run had nothing to work with.
   read-only plus a manual trigger, which is what the missed-run diagnosis
   actually needed. Do this after the podcast items above: scheduling a job that
   has never successfully run would be scheduling a guess.
-- [ ] **Add and change scheduled jobs from the web site.** Added 2026-12-22,
-  to discuss once the current work is done. Today a job is added by editing
-  `schedules.toml` and restarting the scheduler; the site can only list jobs
-  and run one now.
+- [ ] **Configure ORIS from the web site.** Added 2026-12-22. Ryan wants
+  everything ORIS configures itself to be changeable from the site. Settings
+  owned by the MCP servers and oMLX stay with them. Four pieces, in order, each
+  with its own design and approval:
 
-  The file left the repository on 2026-12-22 and now lives in
-  `~/.oris/schedules.toml`, so a page that writes it no longer makes the
-  checkout differ from the repository.
+  1. **A login.** Designed in ADR 003, which is proposed and not yet approved.
+     One password, the whole site behind it, HTTPS through mkcert. Nothing
+     editable is built before this exists.
+  2. **A settings page.** ORIS's settings move from `~/.oris/.env` into one
+     settings file under `~/.oris` that the page reads and writes. The
+     settings library ORIS already uses reads JSON or TOML directly. The
+     model server address and the API key are editable only because the login
+     exists.
+  3. **A schedule editor.** Add, change, turn on or off, and delete jobs in
+     `~/.oris/schedules.toml`, then restart the scheduler. The site can restart
+     it through the service account's sudo rule.
+  4. **A system prompt editor.** Not yet designed. Open questions include
+     where edited prompts live, so a `git pull` does not overwrite them, and
+     how to get back to the shipped prompt.
 - [ ] **Read a summary aloud.** Ryan wants to listen to podcast catch-ups and
   reports rather than read them. Open before anything is built: whether this is
   one audio file per run or one per episode; whether it is generated every time
@@ -1020,7 +1031,9 @@ unattended on the mini since September, and the failure it showed was fixed on
 2026-09-19.
 
 The Mac mini service work is finished: oMLX updates through its own updater,
-and the service account restarts services without a password. Next is to
-choose from the backlog.
+and the service account restarts services without a password.
+
+Next is the web site login, ADR 003, once Ryan has reviewed it. It is the first
+of four pieces under "Configure ORIS from the web site".
 
 Dynamic MCP exploration remains unapproved.

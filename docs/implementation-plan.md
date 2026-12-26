@@ -585,13 +585,12 @@ That is why the run had nothing to work with.
   2026-12-22 (ADR 003). Three pieces remain, in order, each with its own design
   and approval:
 
-  1. **A settings page.** ORIS's settings move from `~/.oris/.env` into one
-     settings file under `~/.oris` that the page reads and writes. The
-     settings library ORIS already uses reads JSON or TOML directly. The
-     model server address and the API key are editable only because the login
-     exists.
+  1. **A settings page.** Designed in ADR 004, proposed and not yet approved.
+     One `~/.oris/settings.json`, built once by `oris-settings import`; a page
+     that checks and saves it; a Restart button; an on/off switch per MCP
+     server.
   2. **A schedule editor.** Add, change, turn on or off, and delete jobs in
-     `~/.oris/schedules.toml`, then restart the scheduler. The site can restart
+     the jobs section of `~/.oris/settings.json`, then restart the scheduler. The site can restart
      it through the service account's sudo rule.
   3. **A system prompt editor.** Not yet designed. Open questions include
      where edited prompts live, so a `git pull` does not overwrite them, and

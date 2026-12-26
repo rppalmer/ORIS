@@ -47,6 +47,9 @@ goes to `/setup`, data needs a login, setting the password logs you in, a wrong
 password is refused, log out locks the site again, and a reset brings setup
 back. The stored login file is mode 600.
 
+In use on the mini since 2026-12-26: certificate made with mkcert for the
+mini's router-assigned name, password set from the setup page.
+
 ## 2026-12-22 — Reinstalling a running service no longer fails
 
 Reinstalling the scheduler on the mini while it was running failed with

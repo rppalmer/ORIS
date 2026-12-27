@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORIS Settings</title>
+<link rel="stylesheet" href="/web.css">
+<style>
+  main { max-width: 44rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  h1 { margin: 0; font-size: 1.35rem; }
+  h2 { margin: 1.75rem 0 0.25rem; font-size: 1rem; }
+  .hint { margin: 0 0 0.5rem; color: var(--muted); font-size: 0.88rem; }
+  .field { display: grid; grid-template-columns: 13rem 1fr; gap: 0.75rem; align-items: center; margin: 0.5rem 0; }
+  .field input[type=text], .field input[type=number], .field input[type=password], .field select {
+    box-sizing: border-box; width: 100%; margin: 0; padding: 0.35rem 0.5rem; font: inherit; color: var(--text);
+    background: var(--surface); border: 1px solid var(--line); border-radius: 0.4rem;
+  }
+  .field input[type=checkbox] { justify-self: start; width: 1.1rem; height: 1.1rem; }
+  .field .note { grid-column: 2; margin-top: -0.4rem; color: var(--muted); font-size: 0.85rem; }
+  .field.invalid input, .field.invalid select { border-color: var(--error); }
+  .problem { grid-column: 2; margin-top: -0.4rem; color: var(--error); font-size: 0.85rem; }
+  .storage { font-size: 0.88rem; color: var(--muted); }
+  .storage code { color: var(--text); overflow-wrap: anywhere; }
+  .actions { display: flex; gap: 0.75rem; align-items: center; margin-top: 1.75rem; flex-wrap: wrap; }
+  #restart-banner { margin-top: 1rem; padding: 0.75rem 1rem; border: 1px solid var(--accent); border-radius: 0.6rem; }
+  #restart-banner p { margin: 0 0 0.5rem; }
+  .muted { color: var(--muted); }
+  .bad { color: var(--error); }
+  @media (max-width: 40rem) { .field { grid-template-columns: 1fr; } .field .note, .problem { grid-column: 1; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ORIS</div>
+  <nav></nav>
+</header>
+<main>
+  <h1>Settings</h1>
+  <p id="message" class="muted" role="status">Loading…</p>
+  <div id="restart-banner" hidden>
+    <p>Saved. ORIS uses the new settings after the scheduler and this site restart.
+    A restart stops any scheduled job that is running.</p>
+    <button id="restart" type="button">Restart now</button>
+    <span id="restart-status" class="muted"></span>
+  </div>
+  <form id="form" hidden>
+    <h2>Model</h2>
+    <div id="model"></div>
+    <h2>Tracing</h2>
+    <div id="tracing"></div>
+    <h2>Threat Intel</h2>
+    <div id="threat"></div>
+    <h2>MCP servers</h2>
+    <p class="hint">A server that is off is never started. Features that need it say it is turned off.</p>
+    <div id="servers"></div>
+    <div class="actions">
+      <button type="submit">Save</button>
+      <span id="save-status" role="status"></span>
+    </div>
+    <h2>Storage</h2>
+    <p class="hint">Changed only in the settings file, because a wrong one can stop this site from starting.</p>
+    <div id="storage" class="storage"></div>
+  </form>
+</main>
+<script src="/web.js"></script>
+<script>
+  const SECTIONS = {
+    model: [
+      ["local_llm_base_url", "Server address", "text"],
+      ["local_llm_model", "Model", "model"],
+      ["local_llm_api_key", "API key", "secret"],
+      ["local_llm_timeout_seconds", "Timeout (seconds)", "number"],
+      ["local_llm_max_history_tokens", "Chat history sent (tokens)", "number"],
+    ],
+    tracing: [
+      ["local_tracing_enabled", "Phoenix tracing", "switch"],
+      ["phoenix_collector_endpoint", "Phoenix address", "text"],
+    ],
+    threat: [
+      ["threat_report_retention_days", "Keep reports (days)", "number"],
+    ],
+    servers: [
+      ["net_syphon_enabled", "Net-Syphon", "switch", "Web Research"],
+      ["net_syphon_python_executable", "Net-Syphon Python", "path"],
+      ["net_razor_enabled", "Net-Razor", "switch", "Podcasts, Community Research and Search"],
+      ["net_razor_python_executable", "Net-Razor Python", "path"],
+      ["threatsyft_enabled", "ThreatSyft", "switch", "Threat Intel and Tools"],
+      ["threatsyft_python_executable", "ThreatSyft Python", "path"],
+      ["threatsyft_root", "ThreatSyft project folder", "path"],
+    ],
+  };
+  const STORAGE_LABELS = {
+    checkpoint_database_path: "Conversations",
+    knowledge_database_path: "Knowledge archive",
+    read_state_database_path: "Podcast read state",
+    threat_report_directory: "Threat reports",
+    phoenix_working_directory: "Phoenix data",
+  };
+  const $ = (id) => document.getElementById(id);
+  const inputs = {};
+
+  function field(container, [name, label, kind, note], value) {
+    const row = document.createElement("label");
+    row.className = "field";
+    row.dataset.name = name;
+    const title = document.createElement("span");
+    title.textContent = label;
+    row.append(title);
+    let input;
+    if (kind === "switch") {
+      input = document.createElement("input");
+      input.type = "checkbox";
+      input.checked = Boolean(value);
+    } else if (kind === "model") {
+      input = document.createElement("select");
+      const current = document.createElement("option");
+      current.value = current.textContent = value;
+      input.append(current);
+    } else {
+      input = document.createElement("input");
+      input.type = kind === "number" ? "number" : kind === "secret" ? "password" : "text";
+      if (kind === "number") input.step = "any";
+      if (kind === "secret") { input.placeholder = "Set. Type a new key to replace it."; input.autocomplete = "off"; }
+      else input.value = value ?? "";
+    }
+    input.name = name;
+    row.append(input);
+    if (note) {
+      const text = document.createElement("span");
+      text.className = "note";
+      text.textContent = `Used by ${note}.`;
+      row.append(text);
+    }
+    inputs[name] = { input, kind };
+    container.append(row);
+  }
+
+  async function loadModels(current) {
+    const select = inputs.local_llm_model.input;
+    const response = await fetch("/api/settings/models");
+    const body = await response.json();
+    const row = select.closest(".field");
+    if (!response.ok) {
+      const text = document.createElement("span");
+      text.className = "note";
+      text.textContent = `${body.error} Keeping the current model.`;
+      row.append(text);
+      return;
+    }
+    select.replaceChildren();
+    const names = body.models.includes(current) ? body.models : [current, ...body.models];
+    for (const name of names) {
+      const option = document.createElement("option");
+      option.value = option.textContent = name;
+      option.selected = name === current;
+      select.append(option);
+    }
+  }
+
+  function values() {
+    const result = {};
+    for (const [name, { input, kind }] of Object.entries(inputs)) {
+      if (kind === "secret") continue;
+      if (kind === "switch") result[name] = input.checked;
+      else if (kind === "number") result[name] = input.value === "" ? null : Number(input.value);
+      else if (kind === "path") result[name] = input.value.trim() === "" ? null : input.value.trim();
+      else result[name] = input.value.trim();
+    }
+    return result;
+  }
+
+  function showProblems(problems) {
+    for (const old of document.querySelectorAll(".problem")) old.remove();
+    for (const row of document.querySelectorAll(".field.invalid")) row.classList.remove("invalid");
+    for (const { setting, problem } of problems) {
+      const row = document.querySelector(`.field[data-name="${CSS.escape(setting)}"]`);
+      if (!row) continue;
+      row.classList.add("invalid");
+      const text = document.createElement("span");
+      text.className = "problem";
+      text.textContent = problem;
+      row.append(text);
+    }
+  }
+
+  async function load() {
+    const response = await fetch("/api/settings");
+    const body = await response.json();
+    if (!response.ok) { $("message").textContent = body.error; $("message").className = "bad"; return; }
+    for (const [section, fields] of Object.entries(SECTIONS)) {
+      for (const description of fields) field($(section), description, body.values[description[0]]);
+    }
+    for (const [name, path] of Object.entries(body.storage)) {
+      const line = document.createElement("p");
+      line.append(`${STORAGE_LABELS[name] ?? name}: `);
+      const code = document.createElement("code");
+      code.textContent = path;
+      line.append(code);
+      $("storage").append(line);
+    }
+    $("restart-banner").hidden = !body.restart_needed;
+    $("message").hidden = true;
+    $("form").hidden = false;
+    loadModels(body.values.local_llm_model);
+  }
+
+  $("form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    $("save-status").textContent = "Saving…";
+    $("save-status").className = "muted";
+    const response = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ values: values(), api_key: inputs.local_llm_api_key.input.value }),
+    });
+    const body = await response.json();
+    if (!response.ok) {
+      showProblems(body.errors ?? []);
+      $("save-status").textContent = body.error ?? "Not saved. Fix the settings marked in red.";
+      $("save-status").className = "bad";
+      return;
+    }
+    showProblems([]);
+    inputs.local_llm_api_key.input.value = "";
+    $("save-status").textContent = "Saved.";
+    $("restart-banner").hidden = !body.restart_needed;
+  });
+
+  $("restart").addEventListener("click", async () => {
+    $("restart").disabled = true;
+    $("restart-status").textContent = "Restarting…";
+    const response = await fetch("/api/settings/restart", { method: "POST" });
+    if (!response.ok) {
+      $("restart-status").textContent = (await response.json()).error;
+      $("restart-status").className = "bad";
+      $("restart").disabled = false;
+      return;
+    }
+    // The site stops and comes back; wait for it, then show the fresh page.
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      try {
+        const check = await fetch("/api/settings");
+        if (check.ok && !(await check.json()).restart_needed) { location.reload(); return; }
+      } catch { /* still restarting */ }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    $("restart-status").textContent = "The site has not come back. Check it on the ORIS machine.";
+    $("restart-status").className = "bad";
+  });
+
+  load();
+</script>
+</body>
+</html>

@@ -22,6 +22,7 @@ from phoenix_fixture import write_trace
 from test_scheduled_run_history import write_record
 
 from oris.chat import RoutingDecision, create_oris_graph
+from oris.config import Settings, load_settings, save_settings
 from oris.knowledge import KnowledgeRepository
 from oris.launch_agent import SERVICES, LaunchAgentPaths
 from oris.scheduled_run_history import ScheduledRunHistory
@@ -31,6 +32,11 @@ from oris.web import create_app
 from oris.web_login import WebLogin
 
 PASSWORD = "correct horse"
+SITE_SETTINGS = Settings(
+    local_llm_base_url="http://llm.test/v1",
+    local_llm_model="model-a",
+    local_llm_api_key="original-key",
+)
 
 
 def _model(answer: str | Exception) -> Mock:
@@ -81,6 +87,11 @@ def _visit(
     site.setdefault("knowledge", KnowledgeRepository(tmp_path / "knowledge.sqlite"))
     site.setdefault("evidence", ThreatReportStore(tmp_path / "evidence", 30))
     site.setdefault("trace_database_path", tmp_path / "phoenix.db")
+    if "settings_file" not in site:
+        site["settings_file"] = tmp_path / "settings.json"
+        if not site["settings_file"].exists():
+            save_settings(SITE_SETTINGS, site["settings_file"])
+    site.setdefault("running_settings", SITE_SETTINGS)
     if "login" not in site:
         site["login"] = WebLogin(tmp_path / "web-login.json")
         if not site["login"].has_password():
@@ -1235,3 +1246,111 @@ def test_the_login_cookie_is_https_only_and_lasts_thirty_days(tmp_path: Path) ->
     assert "Max-Age=2592000" in cookie
     assert "secure" in cookie.lower()
     assert "samesite=lax" in cookie.lower()
+
+
+def test_the_settings_page_shows_every_setting_but_the_api_key(tmp_path: Path) -> None:
+    async def visit(client: httpx.AsyncClient) -> Any:
+        return (await client.get("/api/settings")).json()
+
+    shown = _visit(tmp_path, _model("unused"), visit)
+
+    assert shown["values"]["local_llm_model"] == "model-a"
+    assert "local_llm_api_key" not in shown["values"]
+    assert "original-key" not in json.dumps(shown)
+    assert "checkpoint_database_path" in shown["storage"]
+    assert "checkpoint_database_path" not in shown["values"]
+    assert shown["restart_needed"] is False
+
+
+def test_a_saved_setting_reaches_the_file_and_asks_for_a_restart(
+    tmp_path: Path,
+) -> None:
+    """A blank key field keeps the key; the change is applied only on restart."""
+
+    async def visit(client: httpx.AsyncClient) -> tuple[Any, Any]:
+        saved = await client.post(
+            "/api/settings",
+            json={"values": {"local_llm_model": "model-b", "net_razor_enabled": False}},
+        )
+        return saved.json(), (await client.get("/api/settings")).json()
+
+    saved, shown = _visit(tmp_path, _model("unused"), visit)
+
+    stored = load_settings(tmp_path / "settings.json")
+    assert stored.local_llm_model == "model-b"
+    assert stored.net_razor_enabled is False
+    assert stored.local_llm_api_key.get_secret_value() == "original-key"
+    assert saved["restart_needed"] is True
+    assert shown["restart_needed"] is True
+
+
+def test_a_new_api_key_replaces_the_old_one(tmp_path: Path) -> None:
+    async def visit(client: httpx.AsyncClient) -> int:
+        answer = await client.post(
+            "/api/settings", json={"values": {}, "api_key": "rotated-key"}
+        )
+        return answer.status_code
+
+    assert _visit(tmp_path, _model("unused"), visit) == 200
+    stored = load_settings(tmp_path / "settings.json")
+    assert stored.local_llm_api_key.get_secret_value() == "rotated-key"
+
+
+def test_a_wrong_setting_is_named_and_nothing_is_saved(tmp_path: Path) -> None:
+    async def visit(client: httpx.AsyncClient) -> httpx.Response:
+        return await client.post(
+            "/api/settings",
+            json={
+                "values": {"local_llm_model": "model-b", "local_llm_timeout_seconds": 0}
+            },
+        )
+
+    answer = _visit(tmp_path, _model("unused"), visit)
+
+    assert answer.status_code == 400
+    assert [problem["setting"] for problem in answer.json()["errors"]] == [
+        "local_llm_timeout_seconds"
+    ]
+    assert load_settings(tmp_path / "settings.json") == SITE_SETTINGS
+
+
+def test_storage_paths_cannot_be_changed_from_the_page(tmp_path: Path) -> None:
+    """A wrong one could stop the site that would be used to fix it."""
+
+    async def visit(client: httpx.AsyncClient) -> int:
+        answer = await client.post(
+            "/api/settings",
+            json={"values": {"checkpoint_database_path": "/tmp/elsewhere.sqlite"}},
+        )
+        return answer.status_code
+
+    assert _visit(tmp_path, _model("unused"), visit) == 400
+    assert load_settings(tmp_path / "settings.json") == SITE_SETTINGS
+
+
+def test_the_model_list_comes_from_the_configured_server(tmp_path: Path) -> None:
+    asked: list[str] = []
+
+    async def models(settings: Settings) -> list[str]:
+        asked.append(str(settings.local_llm_base_url))
+        return ["model-a", "model-b"]
+
+    async def visit(client: httpx.AsyncClient) -> Any:
+        return (await client.get("/api/settings/models")).json()
+
+    assert _visit(tmp_path, _model("unused"), visit, list_models=models) == {
+        "models": ["model-a", "model-b"]
+    }
+    assert asked == ["http://llm.test/v1"]
+
+
+def test_restart_restarts_the_scheduler_and_then_the_site(tmp_path: Path) -> None:
+    restarted: list[str] = []
+
+    async def visit(client: httpx.AsyncClient) -> int:
+        return (await client.post("/api/settings/restart")).status_code
+
+    status = _visit(tmp_path, _model("unused"), visit, restart_service=restarted.append)
+
+    assert status == 200
+    assert restarted == ["scheduler", "web"]

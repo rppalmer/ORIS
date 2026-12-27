@@ -45,9 +45,9 @@ from starlette.routing import Route
 
 from oris.chat import REQUEST_FAILURE_MESSAGE, run_turn
 from oris.commands import phase_label, working_label
-from oris.config import ORIS_HOME, load_settings
+from oris.config import ORIS_HOME, SETTINGS_FILE, Settings, load_settings
 from oris.knowledge import KnowledgeRepository
-from oris.launch_agent import SERVICES, LaunchAgentPaths, service_state
+from oris.launch_agent import SERVICES, LaunchAgentPaths, restart, service_state
 from oris.net_razor import call_net_razor_tool
 from oris.observability import (
     match_evidence,
@@ -71,6 +71,7 @@ from oris.sessions import delete_session, list_sessions, session_transcript
 from oris.threat_intel import call_tool
 from oris.threat_reports import ThreatReportStore
 from oris.web_login import WebLogin, login_middleware, login_routes
+from oris.web_settings import served_models, settings_routes
 
 HOST = "0.0.0.0"
 PORT = 8420
@@ -217,6 +218,10 @@ def create_app(
     phoenix_url: str = "",
     *,
     login: WebLogin,
+    settings_file: Path = SETTINGS_FILE,
+    running_settings: Settings | None = None,
+    restart_service: Callable[[str], None] | None = None,
+    list_models: Callable[[Settings], Awaitable[list[str]]] = served_models,
 ) -> Starlette:
     """Build the site around one compiled graph and its conversation store.
 
@@ -236,6 +241,10 @@ def create_app(
             name: LaunchAgentPaths.from_project_root(_PROJECT_ROOT, name)
             for name in SERVICES
         }
+    if restart_service is None:
+
+        def restart_service(name: str) -> None:
+            restart(services[name])
 
     def new_conversation(_request: Request) -> RedirectResponse:
         # The server picks the ID because browsers only offer random UUIDs on
@@ -575,6 +584,13 @@ def create_app(
     return Starlette(
         routes=[
             *login_routes(login),
+            *settings_routes(
+                settings_file,
+                running_settings,
+                lambda: restart_service("scheduler"),
+                lambda: restart_service("web"),
+                list_models,
+            ),
             Route("/", new_conversation),
             Route("/web.css", _file(STYLES, "text/css")),
             Route("/web.js", _file(NAVIGATION, "text/javascript")),
@@ -653,6 +669,7 @@ async def _serve() -> None:
             settings.trace_database_path,
             phoenix_url=settings.phoenix_url,
             login=WebLogin(),
+            running_settings=settings,
         )
         config = uvicorn.Config(
             app,

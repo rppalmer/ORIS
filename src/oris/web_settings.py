@@ -1,0 +1,163 @@
+"""The Settings page: read, check and save `~/.oris/settings.json` (ADR 004).
+
+Saving changes the file only. ORIS reads its settings when each service starts,
+so the page says when a restart is needed and offers one.
+"""
+
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+import httpx
+from pydantic import ValidationError
+from starlette.background import BackgroundTask
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse
+from starlette.routing import Route
+
+from oris.config import Settings, load_settings, save_settings
+
+SETTINGS_PAGE = Path(__file__).with_name("web_settings.html")
+
+EDITABLE = frozenset(
+    {
+        "local_llm_base_url",
+        "local_llm_model",
+        "local_llm_timeout_seconds",
+        "local_llm_max_history_tokens",
+        "local_tracing_enabled",
+        "phoenix_collector_endpoint",
+        "threat_report_retention_days",
+        "net_syphon_enabled",
+        "net_syphon_python_executable",
+        "net_razor_enabled",
+        "net_razor_python_executable",
+        "threatsyft_enabled",
+        "threatsyft_python_executable",
+        "threatsyft_root",
+    }
+)
+"""What the page may change. The API key is changed separately and never shown."""
+
+STORAGE = frozenset(
+    {
+        "phoenix_working_directory",
+        "checkpoint_database_path",
+        "knowledge_database_path",
+        "read_state_database_path",
+        "threat_report_directory",
+    }
+)
+"""Shown but not editable: a wrong one can stop the site that would fix it."""
+
+MODEL_LIST_TIMEOUT_SECONDS = 5.0
+
+
+async def served_models(settings: Settings) -> list[str]:
+    """The model names the configured server reports, from its `/models` list."""
+    address = str(settings.local_llm_base_url).rstrip("/") + "/models"
+    key = settings.local_llm_api_key.get_secret_value()
+    async with httpx.AsyncClient(timeout=MODEL_LIST_TIMEOUT_SECONDS) as client:
+        response = await client.get(address, headers={"Authorization": f"Bearer {key}"})
+        response.raise_for_status()
+    return sorted(model["id"] for model in response.json()["data"])
+
+
+def _problems(error: ValidationError) -> list[dict[str, str]]:
+    return [
+        {
+            "setting": str(problem["loc"][0]) if problem["loc"] else "",
+            "problem": problem["msg"],
+        }
+        for problem in error.errors()
+    ]
+
+
+def settings_routes(
+    settings_file: Path,
+    running: Settings | None,
+    restart_scheduler: Callable[[], None],
+    restart_site: Callable[[], None],
+    list_models: Callable[[Settings], Awaitable[list[str]]] = served_models,
+) -> list[Route]:
+    """The page and its data. `running` is what this process started with."""
+
+    def saved() -> Settings:
+        return load_settings(settings_file)
+
+    def page(_request: Request) -> FileResponse:
+        return FileResponse(SETTINGS_PAGE, media_type="text/html")
+
+    def read(_request: Request) -> JSONResponse:
+        try:
+            current = saved()
+        except (OSError, ValueError) as error:
+            return JSONResponse({"error": str(error)}, status_code=500)
+        return JSONResponse(
+            {
+                "values": current.model_dump(mode="json", include=EDITABLE),
+                "storage": current.model_dump(mode="json", include=STORAGE),
+                "restart_needed": running is not None and current != running,
+            }
+        )
+
+    async def save(request: Request) -> JSONResponse:
+        body: Any = await request.json()
+        values = body.get("values", {}) if isinstance(body, dict) else {}
+        refused = sorted(set(values) - EDITABLE)
+        if refused:
+            return JSONResponse(
+                {
+                    "errors": [
+                        {"setting": name, "problem": "Not editable here."}
+                        for name in refused
+                    ]
+                },
+                status_code=400,
+            )
+        try:
+            current = saved()
+        except (OSError, ValueError) as error:
+            return JSONResponse({"error": str(error)}, status_code=500)
+        merged = {**current.model_dump(), **values}
+        api_key = str(body.get("api_key") or "").strip()
+        if api_key:
+            merged["local_llm_api_key"] = api_key
+        try:
+            updated = Settings.model_validate(merged)
+        except ValidationError as error:
+            return JSONResponse({"errors": _problems(error)}, status_code=400)
+        save_settings(updated, settings_file)
+        return JSONResponse(
+            {"restart_needed": running is not None and updated != running}
+        )
+
+    async def models(_request: Request) -> JSONResponse:
+        try:
+            names = await list_models(saved())
+        except Exception as error:  # noqa: BLE001 -- any failure is shown, none is fatal
+            return JSONResponse(
+                {"error": f"Could not list the server's models: {error}"},
+                status_code=502,
+            )
+        return JSONResponse({"models": names})
+
+    def restart(_request: Request) -> JSONResponse:
+        # The scheduler first, so a failure is reported while the site is still
+        # here to report it. The site restarts itself after this answer is sent.
+        try:
+            restart_scheduler()
+        except Exception as error:  # noqa: BLE001 -- shown to the person who asked
+            return JSONResponse(
+                {"error": f"Could not restart the scheduler: {error}"},
+                status_code=500,
+            )
+        return JSONResponse({}, background=BackgroundTask(restart_site))
+
+    return [
+        Route("/settings", page),
+        Route("/api/settings", read),
+        Route("/api/settings", save, methods=["POST"]),
+        Route("/api/settings/models", models),
+        Route("/api/settings/restart", restart, methods=["POST"]),
+    ]

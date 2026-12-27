@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from oris.config import Settings
+from oris.config import load_settings
 from oris.net_razor import load_community_research_tools
 
 RUN_LIVE_TEST = os.getenv("ORIS_RUN_LIVE_NET_RAZOR_TESTS") == "1"
@@ -18,7 +18,7 @@ RUN_LIVE_TEST = os.getenv("ORIS_RUN_LIVE_NET_RAZOR_TESTS") == "1"
 )
 def test_net_razor_exposes_community_research_contract() -> None:
     """The configured stdio server exposes the one approved research tool."""
-    settings = Settings()
+    settings = load_settings()
     if settings.net_razor_python_executable is None:
         pytest.fail("NET_RAZOR_PYTHON_EXECUTABLE is required for this live contract")
 

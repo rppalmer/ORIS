@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from oris.community_research import create_community_research_graph
-from oris.config import Settings
+from oris.config import Settings, load_settings
 from oris.model import create_chat_model
 from oris.net_razor import load_community_research_tools
 
@@ -31,7 +31,7 @@ def test_community_research_completes_one_bounded_live_request() -> None:
     """The configured MCP server and oMLX model satisfy the graph contract."""
 
     async def run_graph() -> tuple[Settings, dict[str, object], dict[str, object]]:
-        settings = Settings()
+        settings = load_settings()
         if settings.net_razor_python_executable is None:
             pytest.fail(
                 "NET_RAZOR_PYTHON_EXECUTABLE is required for this live contract"

@@ -5,7 +5,7 @@ import os
 
 import pytest
 
-from oris.config import Settings
+from oris.config import load_settings
 from oris.model import create_chat_model
 from oris.net_syphon import MAX_RESEARCH_PAGES, NetSyphonWebSearch
 from oris.web_research import CitedAnswer, create_web_research_graph
@@ -23,7 +23,7 @@ LIVE_WEB_RESEARCH_ENABLED = os.environ.get("ORIS_RUN_LIVE_WEB_RESEARCH_TESTS") =
 )
 def test_web_research_returns_a_cited_answer() -> None:
     """Configured MCP retrieval and the model complete the fixed research path."""
-    settings = Settings()
+    settings = load_settings()
     search = NetSyphonWebSearch(settings.net_syphon_python_executable)
     model = create_chat_model(settings)
     graph = create_web_research_graph(search, model)

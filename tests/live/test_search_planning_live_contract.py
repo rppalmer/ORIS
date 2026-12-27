@@ -5,7 +5,7 @@ from datetime import date
 
 import pytest
 
-from oris.config import Settings
+from oris.config import load_settings
 from oris.model import create_chat_model
 from oris.search_planning import create_search_plan
 
@@ -24,7 +24,7 @@ LIVE_SEARCH_PLANNING_ENABLED = (
 )
 def test_search_planner_separates_publication_filters_from_current_state() -> None:
     """The local model distinguishes publication recency from current state."""
-    model = create_chat_model(Settings())
+    model = create_chat_model(load_settings())
     current_date = date(2026, 7, 29)
 
     explicit_plan = create_search_plan(
@@ -60,7 +60,7 @@ def test_search_planner_separates_publication_filters_from_current_state() -> No
 def test_search_planner_selects_news_for_an_explicit_news_request() -> None:
     """The local model selects the existing news search category."""
     news_plan = create_search_plan(
-        create_chat_model(Settings()),
+        create_chat_model(load_settings()),
         "What important AI-agent news was published yesterday?",
         current_date=date(2026, 7, 29),
     )

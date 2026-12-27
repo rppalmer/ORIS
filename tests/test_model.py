@@ -17,18 +17,16 @@ from oris.config import Settings
 from oris.model import create_chat_model
 
 TEST_SETTINGS = {
-    "LOCAL_LLM_BASE_URL": "http://llm.test/v1",
-    "LOCAL_LLM_MODEL": "local-test-model",
-    "LOCAL_LLM_API_KEY": "local-test-key",
-    "LOCAL_LLM_TIMEOUT_SECONDS": 45,
-    "TAVILY_API_KEY": "tavily-test-key",
-    "LANGSMITH_TRACING": False,
+    "local_llm_base_url": "http://llm.test/v1",
+    "local_llm_model": "local-test-model",
+    "local_llm_api_key": "local-test-key",
+    "local_llm_timeout_seconds": 45,
 }
 
 
 def test_create_chat_model_uses_validated_settings() -> None:
     """The factory configures ChatOpenAI without contacting the model server."""
-    settings = Settings(_env_file=None, **TEST_SETTINGS)
+    settings = Settings(**TEST_SETTINGS)
 
     model = create_chat_model(settings)
 
@@ -40,7 +38,7 @@ def test_create_chat_model_uses_validated_settings() -> None:
 
 def test_create_chat_model_has_predictable_initial_generation_settings() -> None:
     """Sampling and automatic transport retries start from explicit values."""
-    settings = Settings(_env_file=None, **TEST_SETTINGS)
+    settings = Settings(**TEST_SETTINGS)
 
     model = create_chat_model(settings)
 
@@ -52,10 +50,9 @@ def test_create_chat_model_has_predictable_initial_generation_settings() -> None
 def test_chat_model_propagates_timeout_without_retrying() -> None:
     """The configured timeout reaches HTTPX and fails without a retry."""
     settings = Settings(
-        _env_file=None,
         **{
             **TEST_SETTINGS,
-            "LOCAL_LLM_TIMEOUT_SECONDS": 0.1,
+            "local_llm_timeout_seconds": 0.1,
         },
     )
     model = create_chat_model(settings)
@@ -86,7 +83,7 @@ def test_chat_model_propagates_timeout_without_retrying() -> None:
 
 def test_chat_model_exposes_malformed_json_without_retrying() -> None:
     """Invalid response JSON is exposed after one request attempt."""
-    settings = Settings(_env_file=None, **TEST_SETTINGS)
+    settings = Settings(**TEST_SETTINGS)
     model = create_chat_model(settings)
     request_count = 0
 
@@ -177,8 +174,7 @@ def test_chat_model_answers_a_job_running_in_a_later_event_loop() -> None:
     """
     with _stub_completions_server() as base_url:
         settings = Settings(
-            _env_file=None,
-            **{**TEST_SETTINGS, "LOCAL_LLM_BASE_URL": base_url},
+            **{**TEST_SETTINGS, "local_llm_base_url": base_url},
         )
         model = create_chat_model(settings)
 

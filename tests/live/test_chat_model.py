@@ -7,7 +7,7 @@ import pytest
 from langchain_core.messages import HumanMessage, ToolMessage
 from pydantic import BaseModel, Field
 
-from oris.config import Settings
+from oris.config import load_settings
 from oris.model import create_chat_model
 
 LIVE_TESTS_ENABLED = os.environ.get("ORIS_RUN_LIVE_TESTS") == "1"
@@ -32,7 +32,7 @@ def get_project_status(project_name: str) -> str:
 )
 def test_chat_model_returns_a_non_empty_response() -> None:
     """oMLX satisfies the basic ChatOpenAI invocation contract."""
-    settings = Settings(TAVILY_API_KEY="unused-by-model-contract")
+    settings = load_settings()
     model = create_chat_model(settings)
 
     response = model.invoke("Reply with a short confirmation that you are ready.")
@@ -48,7 +48,7 @@ def test_chat_model_returns_a_non_empty_response() -> None:
 )
 def test_chat_model_streams_incremental_text() -> None:
     """oMLX yields multiple partial text chunks through ChatOpenAI."""
-    settings = Settings(TAVILY_API_KEY="unused-by-model-contract")
+    settings = load_settings()
     model = create_chat_model(settings)
 
     chunks = list(
@@ -69,7 +69,7 @@ def test_chat_model_streams_incremental_text() -> None:
 )
 def test_chat_model_returns_validated_structured_output() -> None:
     """oMLX satisfies ChatOpenAI's native JSON-schema output contract."""
-    settings = Settings(TAVILY_API_KEY="unused-by-model-contract")
+    settings = load_settings()
     model = create_chat_model(settings)
     structured_model = model.with_structured_output(
         ReadinessResponse,
@@ -92,7 +92,7 @@ def test_chat_model_returns_validated_structured_output() -> None:
 )
 def test_chat_model_returns_validated_function_call_output() -> None:
     """oMLX satisfies ChatOpenAI's function-calling output contract."""
-    settings = Settings(TAVILY_API_KEY="unused-by-model-contract")
+    settings = load_settings()
     model = create_chat_model(settings)
     structured_model = model.with_structured_output(
         ReadinessResponse,
@@ -115,7 +115,7 @@ def test_chat_model_returns_validated_function_call_output() -> None:
 )
 def test_chat_model_completes_a_tool_round_trip() -> None:
     """oMLX accepts a tool result and uses it in the final response."""
-    settings = Settings(TAVILY_API_KEY="unused-by-model-contract")
+    settings = load_settings()
     model = create_chat_model(settings)
     model_with_tools = model.bind_tools([get_project_status])
     user_message = HumanMessage(

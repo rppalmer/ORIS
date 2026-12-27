@@ -12,7 +12,7 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
 from oris.chat import RouterMode, create_oris_graph
-from oris.config import Settings
+from oris.config import load_settings
 from oris.model import create_chat_model
 
 LIVE_ROUTING_ENABLED = os.environ.get("ORIS_RUN_LIVE_ROUTING_TESTS") == "1"
@@ -38,7 +38,7 @@ def test_router_returns_reviewable_fixed_route_decisions() -> None:
     with EVALUATION_PATH.open("rb") as evaluation_file:
         evaluation = tomllib.load(evaluation_file)
 
-    settings = Settings()
+    settings = load_settings()
     graph = create_oris_graph(
         Mock(),
         Mock(),

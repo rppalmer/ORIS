@@ -15,10 +15,9 @@ from oris.phoenix import (
 )
 
 TEST_SETTINGS = {
-    "LOCAL_LLM_BASE_URL": "http://llm.test/v1",
-    "LOCAL_LLM_MODEL": "local-test-model",
-    "LOCAL_LLM_API_KEY": "local-test-key",
-    "TAVILY_API_KEY": "tavily-test-key",
+    "local_llm_base_url": "http://llm.test/v1",
+    "local_llm_model": "local-test-model",
+    "local_llm_api_key": "local-test-key",
 }
 
 
@@ -81,9 +80,7 @@ def test_the_collector_writes_where_oris_reads(tmp_path: Path) -> None:
     makes drift impossible rather than merely discouraged.
     """
     traces = tmp_path / "traces" / "phoenix"
-    settings = Settings(
-        _env_file=None, PHOENIX_WORKING_DIR=str(traces), **TEST_SETTINGS
-    )
+    settings = Settings(phoenix_working_directory=str(traces), **TEST_SETTINGS)
 
     environment = phoenix_environment(settings)
 

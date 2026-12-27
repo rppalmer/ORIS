@@ -1,0 +1,22 @@
+{
+  "local_llm_base_url": "http://localhost:8000/v1",
+  "local_llm_model": "replace-with-model-id",
+  "local_llm_api_key": "replace-with-local-api-key",
+  "local_llm_timeout_seconds": 600.0,
+  "local_llm_max_history_tokens": 8000,
+  "local_tracing_enabled": false,
+  "phoenix_collector_endpoint": "http://127.0.0.1:6006/v1/traces",
+  "net_syphon_enabled": true,
+  "net_syphon_python_executable": "/path/to/net-syphon/.venv/bin/python",
+  "net_razor_enabled": true,
+  "net_razor_python_executable": "/path/to/net-razor/.venv/bin/python",
+  "threatsyft_enabled": true,
+  "threatsyft_python_executable": "/path/to/threatsyft/.venv/bin/python",
+  "threatsyft_root": "/path/to/threatsyft",
+  "threat_report_retention_days": 30,
+  "phoenix_working_directory": "~/.oris/traces/phoenix",
+  "checkpoint_database_path": "~/.oris/data/checkpoints.sqlite",
+  "knowledge_database_path": "~/.oris/data/knowledge.sqlite",
+  "read_state_database_path": "~/.oris/data/read_state.sqlite",
+  "threat_report_directory": "~/.oris/artifacts/threat"
+}

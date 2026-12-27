@@ -1,7 +1,9 @@
 .DS_Store
 .env
 .env.*
-!.env.example
+# Settings are each user's own and live in ~/.oris/settings.json. Ignored here
+# too, so a copy made in the wrong place is never committed.
+/settings.json
 # Jobs are each user's own and live in ~/.oris/schedules.toml. Ignored here
 # too, so a copy made in the wrong place is never committed.
 /schedules.toml

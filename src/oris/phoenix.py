@@ -16,7 +16,7 @@ import os
 import shutil
 from pathlib import Path
 
-from oris.config import Settings
+from oris.config import Settings, load_settings
 
 # Pinned: a collector that silently changes its storage layout under a running
 # installation is worse than one that is a few releases behind. The pin is
@@ -92,6 +92,6 @@ def main() -> None:
     Replaces this process rather than supervising it, so that launchd is
     watching the collector and not a wrapper standing in front of it.
     """
-    settings = Settings()
+    settings = load_settings()
     command = phoenix_command()
     os.execve(command[0], command, phoenix_environment(settings))

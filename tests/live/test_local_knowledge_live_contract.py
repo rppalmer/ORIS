@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from oris.config import Settings
+from oris.config import load_settings
 from oris.knowledge import KnowledgeDocument, KnowledgeRepository
 from oris.local_knowledge import create_local_knowledge_graph
 from oris.model import create_chat_model
@@ -36,7 +36,7 @@ def test_local_knowledge_answers_from_archived_evidence(tmp_path) -> None:
         ),
     )
     repository.add(archived_exchange)
-    settings = Settings(TAVILY_API_KEY="unused-by-local-knowledge-contract")
+    settings = load_settings()
     model = create_chat_model(settings)
     graph = create_local_knowledge_graph(repository, model)
 

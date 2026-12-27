@@ -11,7 +11,7 @@ import os
 
 import pytest
 
-from oris.config import Settings
+from oris.config import load_settings
 from oris.model import create_chat_model
 from oris.threat_intel import create_threat_intel_graph
 from oris.threatsyft import THREAT_INTEL_TOOL_NAMES, load_threat_intel_tools
@@ -28,7 +28,7 @@ def test_threat_intel_completes_one_local_reference_request() -> None:
     """The configured ThreatSyft servers and oMLX model satisfy the graph contract."""
 
     async def run_graph() -> dict[str, object]:
-        settings = Settings()
+        settings = load_settings()
         if (
             settings.threatsyft_python_executable is None
             or settings.threatsyft_root is None

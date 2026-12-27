@@ -23,8 +23,10 @@ and the system prompt editor come later, each with its own design.
 ### One file
 
 All of ORIS's settings move into `~/.oris/settings.json`, readable only by the
-account ORIS runs as, because it holds the API key. The jobs move into the same
-file, as one section, when the schedule editor is built.
+account ORIS runs as, because it holds the API key. The jobs stay in
+`~/.oris/schedules.toml` for now. They move into the same file, as one section,
+when the schedule editor is built, because that editor changes how jobs are
+read and saved anyway.
 
 JSON rather than TOML, because Python's standard library both reads and writes
 JSON. It reads TOML but cannot write it, so a page that saves TOML would need a
@@ -32,13 +34,18 @@ new dependency. JSON has no comments. The page explains each setting instead.
 
 Environment variables no longer override the file. With overrides, the page
 could show one value while ORIS used another. Tests keep constructing settings
-directly, as they do today.
+directly, as they do today. That leaves nothing for `pydantic-settings` to do,
+so it is no longer a dependency: plain Pydantic validation reads the file.
 
-`.env` and `schedules.toml` are no longer read once the import below has run.
+One environment check stays. ORIS refuses to start if the process environment
+sets `LANGSMITH_TRACING=true`, because that is the variable the LangSmith
+library itself reads, and ORIS must not send traces off the machine (ADR 001).
+
+`.env` is no longer read once the import below has run.
 
 ### Moving to the file
 
-`oris-settings import` reads the existing `.env` and `schedules.toml`, checks
+`oris-settings import` reads the existing `.env`, checks
 them with the same rules ORIS applies at startup, and writes `settings.json`.
 It refuses to overwrite an existing `settings.json`. It is run once on each
 machine, as the account that runs ORIS.
@@ -62,7 +69,10 @@ Editable:
 - **Tracing:** Phoenix on or off, and the Phoenix collector address.
 - **Threat Intel:** how many days reports are kept.
 - **Each MCP server** (Net-Syphon, Net-Razor, ThreatSyft): on or off, and its
-  Python path. ThreatSyft also has its project folder.
+  Python path. ThreatSyft also has its project folder. Each server is a named
+  setting rather than an entry in a list: there are exactly three, each wired
+  to particular features, and a list would only serve servers that cannot be
+  used yet (see "Adding MCP servers").
 
 Shown but not editable: the storage paths for the conversation, knowledge and
 read-state databases, threat reports and Phoenix data. A wrong one can stop the
@@ -110,15 +120,13 @@ can follow if the message turns out to be annoying.
 Not included. Every ORIS specialist is wired to particular tools on a particular
 server, so a server added from the page would connect and never be called. A
 specialist that chooses among whatever tools are available, the backlog's
-flexible exploration specialist, is what would use one. The file keeps its
-servers in a list, one entry per server, so adding servers later does not mean
-redesigning it.
+flexible exploration specialist, is what would use one. Changing the servers
+into a list belongs with that specialist, when there is something to add.
 
 ## Consequences
 
 - Each machine runs `oris-settings import` once before upgrading past this
-  change, and deletes `.env` and `schedules.toml` after checking the page.
+  change, and deletes `.env` after checking the page.
 - A setting is changed in one place, the page, and applied with one button.
 - The README's `.env` instructions are replaced by the import command and the
-  page. `.env.example` and `schedules.example.toml` give way to one example
-  settings file.
+  page. `.env.example` gives way to an example settings file.

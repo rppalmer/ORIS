@@ -70,7 +70,7 @@ single-machine deployment.
   a stopped collector neither stops nor fails a scheduled run.
 - The generated plist contains absolute paths and the non-secret
   `PYTHONUNBUFFERED` setting only. Runtime configuration and credentials remain
-  in `.env`; they are not copied into the plist.
+  in `~/.oris/settings.json`; they are not copied into the plist.
 - Configuration changes will require validation and a controlled scheduler
   restart; automatic file watching is deferred.
 - Scheduled runs will invoke a named specialist directly rather than asking a

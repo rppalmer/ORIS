@@ -101,10 +101,10 @@ class ScheduleConfig(BaseModel):
 
 
 DEFAULT_SCHEDULE_FILE = ORIS_HOME / "schedules.toml"
-"""Where the schedule lives: beside `.env`, because the jobs are each user's own.
+"""Where the schedule lives: beside `settings.json`, because the jobs are each user's own.
 
 The repository carries `schedules.example.toml` to copy from, the way it
-carries `.env.example`. Kept out of the checkout so editing a job never makes
+carries `settings.example.json`. Kept out of the checkout so editing a job never makes
 the checkout differ from the repository.
 
 One constant rather than the same literal in each caller, so a command that

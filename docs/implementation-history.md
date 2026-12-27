@@ -8,6 +8,53 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-26 — One settings file, edited from the web site
+
+ORIS's settings lived in `~/.oris/.env`, and changing one meant a terminal on
+the ORIS machine, an editor, and remembering which services to restart. They
+now live in `~/.oris/settings.json`, which the new Settings page reads and
+writes. The jobs stay in `~/.oris/schedules.toml` until the schedule editor
+moves them.
+
+The file is the only source. Environment variables no longer override it,
+because then the page could show one value while ORIS used another. That left
+`pydantic-settings` with nothing to do, so it was removed: plain Pydantic
+validation reads the file, and a misspelt setting is now refused rather than
+silently ignored. One environment check stayed. `LANGSMITH_TRACING=true` still
+stops startup, because the LangSmith library reads that variable itself and
+the file cannot override it.
+
+`oris-settings import` builds the file once from an existing `.env`. It refuses
+to overwrite a settings file, so running it again cannot undo changes made on
+the page. Importing automatically at startup was rejected: it would hide a
+one-time change inside every start for good.
+
+The page shows every setting except the API key, which can only be replaced.
+The model is picked from the models the server reports. A change is checked by
+the same rules ORIS applies at startup before anything is written, and the file
+is replaced in one step. Storage paths are shown read-only, because a wrong one
+can stop the site that would be used to fix it. A saved change takes effect on
+**Restart now**, which restarts the scheduler and then the site through the
+service account's sudo rule. Restarting on every save was rejected because a
+restart stops a running job, and overnight podcast jobs run for up to 40
+minutes.
+
+Each MCP server gained an on/off switch. A server that is off is never started,
+and the feature that needs it says it is turned off in Settings. Removing the
+route from the router instead was deferred: it changes what the model is told
+and would need the routing evaluation set re-run. Adding new servers from the
+page was left out, because every specialist is wired to particular tools and a
+new server would never be called. That belongs with the flexible exploration
+specialist. For the same reason the servers are three named settings rather
+than a list.
+
+Checked on the MacBook over HTTPS against a settings file imported from the
+real `.env`: the page loads without the key, a save writes the file and asks
+for a restart, and a wrong value is refused with the file untouched. Called
+directly, the model list returned the eight models the mini's oMLX serves; from
+the test server it could not connect, which looked like a limit of the test
+environment rather than ORIS, but that is unverified. The design is ADR 004.
+
 ## 2026-12-22 — The web site has a login
 
 The site had no login and ran on plain HTTP. Anyone on the network could read

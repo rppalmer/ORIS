@@ -99,7 +99,7 @@ finished within four seconds of it.
 async def load_web_research_tools(python_executable: Path) -> tuple[BaseTool, ...]:
     """Discover only this specialist's tools through the existing official adapter."""
     if not python_executable.is_absolute():
-        raise ValueError("NET_SYPHON_PYTHON_EXECUTABLE must be an absolute path")
+        raise ValueError("net_syphon_python_executable must be an absolute path")
     if not python_executable.is_file():
         raise FileNotFoundError(
             f"Net-Syphon interpreter not found: {python_executable}"

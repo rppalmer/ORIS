@@ -83,7 +83,7 @@ def create_net_razor_client(
     therefore means building a second client for it alone.
     """
     if not python_executable.is_absolute():
-        raise ValueError("NET_RAZOR_PYTHON_EXECUTABLE must be an absolute path")
+        raise ValueError("net_razor_python_executable must be an absolute path")
     if not python_executable.is_file():
         raise FileNotFoundError(
             f"Net-Razor Python executable not found: {python_executable}"

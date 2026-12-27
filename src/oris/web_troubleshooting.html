@@ -315,7 +315,7 @@
       // Nothing recorded at all and nothing recorded for this conversation
       // look the same in an empty table and call for different responses.
       note.textContent = !newest
-        ? "No runs recorded. Tracing is optional: set LOCAL_TRACING_ENABLED=true in ~/.oris/.env, and check Phoenix is running above."
+        ? "No runs recorded. Tracing is optional: turn on Phoenix tracing on the Settings page, and check Phoenix is running above."
         : conversation
           ? `No traced runs for this conversation. The newest run recorded anywhere was ${moment(newest)}.`
           : "No runs recorded.";

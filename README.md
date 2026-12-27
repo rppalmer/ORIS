@@ -65,43 +65,58 @@ evaluation reports may retain page text, unlike Net-Syphon's metadata-only audit
 
 ## Setup
 
-Install the project and create the local configuration:
+Install the project and create the settings file:
 
 ```shell
 uv sync
 mkdir -p ~/.oris
-cp .env.example ~/.oris/.env
-chmod 600 ~/.oris/.env
+install -m 600 settings.example.json ~/.oris/settings.json
 ```
 
-Edit `~/.oris/.env` with your own values. It lives outside the checkout on
-purpose: ORIS reads it from there whatever directory it is started in, so the
-interactive session and the scheduler always agree about which conversation
-history and knowledge index are live.
+Edit `~/.oris/settings.json` with your own values, or edit them later on the
+web site's Settings page. It lives outside the checkout on purpose: ORIS reads
+it from there whatever directory it is started in, so the interactive session
+and the scheduler always agree about which conversation history and knowledge
+index are live. Only that file is read; environment variables do not override
+it, so the Settings page always shows what ORIS uses. It holds the API key, so
+keep it readable only by you.
+
+Upgrading from an older ORIS that used `~/.oris/.env`: run this once, as the
+account that runs ORIS, then check the Settings page and delete the `.env`.
+It refuses to overwrite a settings file that already exists.
+
+```shell
+.venv/bin/oris-settings import
+```
 
 | Setting | Purpose |
 | --- | --- |
-| `LOCAL_LLM_BASE_URL` | oMLX API base URL reachable from the machine running ORIS |
-| `LOCAL_LLM_MODEL` | Model ID reported by oMLX |
-| `LOCAL_LLM_API_KEY` | Local oMLX API credential |
-| `LOCAL_LLM_TIMEOUT_SECONDS` | Ceiling on one model call (default 120) |
-| `LOCAL_LLM_MAX_HISTORY_TOKENS` | Conversation tokens sent per turn; raise it for a larger context window |
-| `NET_SYPHON_PYTHON_EXECUTABLE` | Absolute path to Net-Syphon's virtual-environment Python |
-| `NET_RAZOR_PYTHON_EXECUTABLE` | Absolute path to Net-Razor's virtual-environment Python |
-| `THREATSYFT_PYTHON_EXECUTABLE` | Absolute path to ThreatSyft's virtual-environment Python |
-| `THREATSYFT_ROOT` | Absolute path to the ThreatSyft checkout |
-| `ORIS_THREAT_REPORT_RETENTION_DAYS` | Days to keep full Threat Intel evidence reports (default 30) |
-| `LOCAL_TRACING_ENABLED` | Set to `true` only when local Phoenix tracing is wanted |
-| `LANGSMITH_TRACING` | Must stay `false`; a true value is rejected at startup |
-| `PHOENIX_COLLECTOR_ENDPOINT` | Where traces are sent; the Phoenix UI address is derived from it (default `http://127.0.0.1:6006/v1/traces`) |
-| `PHOENIX_WORKING_DIR` | Where Phoenix keeps its data; the web site's Troubleshooting page reads traces from here (default `~/.oris/traces/phoenix`) |
-| `ORIS_CHECKPOINT_DB_PATH` | Conversation state (default `~/.oris/data/checkpoints.sqlite`) |
-| `ORIS_KNOWLEDGE_DB_PATH` | The `/recall` archive (default `~/.oris/data/knowledge.sqlite`) |
-| `ORIS_THREAT_REPORT_DIR` | Stored Threat Intel evidence (default `~/.oris/artifacts/threat`) |
+| `local_llm_base_url` | oMLX API base URL reachable from the machine running ORIS |
+| `local_llm_model` | Model ID reported by oMLX |
+| `local_llm_api_key` | Local oMLX API credential |
+| `local_llm_timeout_seconds` | Ceiling on one model call (default 600) |
+| `local_llm_max_history_tokens` | Conversation tokens sent per turn; raise it for a larger context window |
+| `net_syphon_enabled`, `net_syphon_python_executable` | Whether Net-Syphon is used, and the absolute path to its virtual-environment Python |
+| `net_razor_enabled`, `net_razor_python_executable` | The same for Net-Razor |
+| `threatsyft_enabled`, `threatsyft_python_executable`, `threatsyft_root` | The same for ThreatSyft, plus its checkout |
+| `threat_report_retention_days` | Days to keep full Threat Intel evidence reports (default 30) |
+| `local_tracing_enabled` | Set to `true` only when local Phoenix tracing is wanted |
+| `phoenix_collector_endpoint` | Where traces are sent; the Phoenix UI address is derived from it (default `http://127.0.0.1:6006/v1/traces`) |
+| `phoenix_working_directory` | Where Phoenix keeps its data; the web site's Troubleshooting page reads traces from here (default `~/.oris/traces/phoenix`) |
+| `checkpoint_database_path` | Conversation state (default `~/.oris/data/checkpoints.sqlite`) |
+| `knowledge_database_path` | The `/recall` archive (default `~/.oris/data/knowledge.sqlite`) |
+| `read_state_database_path` | Which podcast episodes have been handled (default `~/.oris/data/read_state.sqlite`) |
+| `threat_report_directory` | Stored Threat Intel evidence (default `~/.oris/artifacts/threat`) |
 
-Every storage path already defaults to somewhere under `~/.oris` and needs no
-configuration; the last four exist to point an installation at directories it
-already has. A leading `~` is expanded.
+A server that is turned off is never started, and the features that need it
+say so. Every storage path already defaults to somewhere under `~/.oris`; the
+last five exist to point an installation at directories it already has. A
+leading `~` is expanded. A misspelt setting is refused at startup rather than
+ignored.
+
+ORIS refuses to start if the environment sets `LANGSMITH_TRACING=true`. The
+LangSmith library reads that variable itself, and ORIS keeps traces on this
+machine.
 
 ## Installing on another machine
 
@@ -126,22 +141,23 @@ Configuration lives outside both checkouts and is not in git, so copy it across:
 
 ```shell
 # from the machine that already works
-scp ~/.oris/.env              <host>:~/.oris/.env
+scp ~/.oris/settings.json     <host>:~/.oris/settings.json
+scp ~/.oris/schedules.toml    <host>:~/.oris/schedules.toml
 scp ~/.net-razor/.env         <host>:~/.net-razor/.env
 scp ~/.net-razor/podcasts.txt <host>:~/.net-razor/
 
 # on the new machine
 mkdir -p ~/.oris ~/.net-razor
-chmod 600 ~/.oris/.env ~/.net-razor/.env
+chmod 600 ~/.oris/settings.json ~/.net-razor/.env
 ```
 
-Three settings in `~/.oris/.env` are machine-specific and must be checked:
+Three settings in `~/.oris/settings.json` are machine-specific and must be checked:
 
 | Setting | What to do |
 | --- | --- |
-| `NET_RAZOR_PYTHON_EXECUTABLE` | Repoint at the new checkout's `.venv/bin/python`. It must be absolute; a relative path is rejected at startup. |
-| `THREATSYFT_PYTHON_EXECUTABLE`, `THREATSYFT_ROOT` | Repoint or remove. Threat Intel then does not resolve; nothing else is affected. |
-| `LOCAL_LLM_BASE_URL` | Point at `http://127.0.0.1:8000/v1` when oMLX runs on the same machine. A model call has no retry, so removing the network hop removes a way for a whole run to fail. |
+| `net_razor_python_executable` | Repoint at the new checkout's `.venv/bin/python`. It must be absolute; a relative path is rejected at startup. |
+| `threatsyft_python_executable`, `threatsyft_root` | Repoint, or turn ThreatSyft off. Threat Intel then says it is off; nothing else is affected. |
+| `local_llm_base_url` | Point at `http://127.0.0.1:8000/v1` when oMLX runs on the same machine. A model call has no retry, so removing the network hop removes a way for a whole run to fail. |
 
 Verify cheapest first:
 
@@ -245,7 +261,7 @@ re-clone and is the same data whatever directory ORIS was started in:
 - `~/.oris/artifacts/threat/` contains full Threat Intel evidence reports, named
   `<timestamp>-<id>-<subject>-<conversation>.json`. Deleting a conversation on
   the web site deletes the reports it produced. Otherwise they are
-  deleted after `ORIS_THREAT_REPORT_RETENTION_DAYS` (default 30); copy one
+  deleted after `threat_report_retention_days` (default 30); copy one
   elsewhere to keep it. The sweep runs when a report is written.
 - `~/.oris/traces/phoenix/` contains local Phoenix data when tracing is enabled.
   The web site reads `phoenix.db` from here, read-only.
@@ -263,7 +279,7 @@ automatically inserted into a new session's context.
 
 ## Scheduled jobs
 
-Recurring jobs live in `~/.oris/schedules.toml`, beside `.env`. The jobs are
+Recurring jobs live in `~/.oris/schedules.toml`, beside `settings.json`. The jobs are
 yours, so the file is not part of the repository. Start from the example, as
 the account the scheduler runs as:
 
@@ -345,7 +361,7 @@ needs `sudo .venv/bin/orisctl <service> start`. Call `orisctl` from `.venv/bin` 
 than through `uv run` when using `sudo`. Under `sudo`, `uv run` itself runs as
 root and can leave files in the project that your account then cannot change.
 
-Restart the scheduler after pulling new code or changing `~/.oris/.env`. It is
+Restart the scheduler after pulling new code or changing `~/.oris/settings.json`. It is
 the only ORIS process that keeps running between requests, so it keeps using
 the old code and settings until it restarts.
 
@@ -384,7 +400,8 @@ Or start it in the foreground for one session:
 ./start-phoenix.sh
 ```
 
-Set `LOCAL_TRACING_ENABLED=true` in `~/.oris/.env`, restart ORIS, and open
+Turn on Phoenix tracing on the Settings page, or set `local_tracing_enabled` in
+`~/.oris/settings.json`, restart ORIS, and open
 `http://127.0.0.1:6006`. ORIS does not start Phoenix automatically,
 and requests made while tracing is disabled are not added retroactively.
 Phoenix binds to loopback, disables telemetry, stores data under
@@ -502,8 +519,8 @@ sudo .venv/bin/orisctl web uninstall
 ```
 
 The service runs as the account it was installed for, so it shows that
-account's conversations. Restart it after pulling new code or changing
-`~/.oris/.env`, as with the scheduler.
+account's conversations. Restart it after pulling new code, as with the
+scheduler.
 
 **Chat** answers each message the way `oris` does. Buttons above the message
 box choose how:
@@ -610,6 +627,16 @@ from `~/.oris/schedules.toml` of the account running the site, and the history
 from `artifacts/scheduled` in the folder the site was started in, so start
 `oris-web` from the project folder.
 
+**Settings** shows and changes `~/.oris/settings.json`: the model and its
+server, the API key, tracing, how long Threat Intel reports are kept, and each
+MCP server, with a switch to turn it off. The API key is never shown, only
+replaced. The model is picked from the models the server reports. A change is
+checked before it is saved, and a wrong one is named and not saved. Storage
+paths are shown but can only be changed in the file, because a wrong one can
+stop the site that would fix it. Saved changes take effect after **Restart
+now**, which restarts the scheduler and then the site; a restart stops any
+scheduled job that is running, so pick the moment.
+
 **Troubleshooting** is for checking that ORIS is working and seeing what it did.
 
 - **Services** shows whether the scheduler, Phoenix and the web site are running, when the
@@ -641,7 +668,7 @@ Phoenix is stopped, as long as tracing has been on at some point.
 `langgraph.json` exposes `oris`, `web_research`, and
 `community_research` for local LangGraph development-server or Studio use. The
 normal CLI and scheduler do not depend on that server. It declares no `env`
-file: ORIS reads `~/.oris/.env` itself wherever it is started, so no separate
+file: ORIS reads `~/.oris/settings.json` itself wherever it is started, so no separate
 process needs to be handed the whole file.
 
 ## Project documentation

@@ -581,18 +581,16 @@ That is why the run had nothing to work with.
   has never successfully run would be scheduling a guess.
 - [ ] **Configure ORIS from the web site.** Added 2026-12-22. Ryan wants
   everything ORIS configures itself to be changeable from the site. Settings
-  owned by the MCP servers and oMLX stay with them. The login came first, on
-  2026-12-22 (ADR 003). Three pieces remain, in order, each with its own design
-  and approval:
+  owned by the MCP servers and oMLX stay with them. The login came first
+  (ADR 003), then the Settings page and one settings file (ADR 004), both on
+  2026-12-26. Two pieces remain, in order, each with its own design and
+  approval:
 
-  1. **A settings page.** Designed in ADR 004, proposed and not yet approved.
-     One `~/.oris/settings.json`, built once by `oris-settings import`; a page
-     that checks and saves it; a Restart button; an on/off switch per MCP
-     server.
-  2. **A schedule editor.** Add, change, turn on or off, and delete jobs in
-     the jobs section of `~/.oris/settings.json`, then restart the scheduler. The site can restart
-     it through the service account's sudo rule.
-  3. **A system prompt editor.** Not yet designed. Open questions include
+  1. **A schedule editor.** Add, change, turn on or off, and delete jobs. The
+     jobs move from `~/.oris/schedules.toml` into a section of
+     `~/.oris/settings.json` as part of this, as ADR 004 says. Saving then
+     uses the Settings page's Restart button.
+  2. **A system prompt editor.** Not yet designed. Open questions include
      where edited prompts live, so a `git pull` does not overwrite them, and
      how to get back to the shipped prompt.
 - [ ] **Read a summary aloud.** Ryan wants to listen to podcast catch-ups and
@@ -1031,7 +1029,8 @@ unattended on the mini since September, and the failure it showed was fixed on
 The Mac mini service work is finished: oMLX updates through its own updater,
 and the service account restarts services without a password.
 
-The web site has a login (ADR 003). Next is the settings page under "Configure
-ORIS from the web site", which needs its own design first.
+The web site has a login (ADR 003) and a Settings page (ADR 004). Next is the
+schedule editor under "Configure ORIS from the web site", which needs its own
+design first.
 
 Dynamic MCP exploration remains unapproved.

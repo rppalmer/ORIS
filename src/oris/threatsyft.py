@@ -44,13 +44,13 @@ def create_threatsyft_client(
     `PYTHONPATH`, matching the server's own documented invocation.
     """
     if not python_executable.is_absolute():
-        raise ValueError("THREATSYFT_PYTHON_EXECUTABLE must be an absolute path")
+        raise ValueError("threatsyft_python_executable must be an absolute path")
     if not python_executable.is_file():
         raise FileNotFoundError(
             f"ThreatSyft Python executable not found: {python_executable}"
         )
     if not project_root.is_absolute():
-        raise ValueError("THREATSYFT_ROOT must be an absolute path")
+        raise ValueError("threatsyft_root must be an absolute path")
     if not project_root.is_dir():
         raise FileNotFoundError(f"ThreatSyft project root not found: {project_root}")
 

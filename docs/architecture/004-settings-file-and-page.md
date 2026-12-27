@@ -1,6 +1,6 @@
 # ADR 004: One settings file, edited from the web site
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-26
 
 ## Context

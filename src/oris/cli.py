@@ -36,6 +36,7 @@ from oris.commands import (
 )
 from oris.knowledge import KnowledgeRepository
 from oris.scheduled_run_history import DEFAULT_ROOT, ScheduledRunHistory
+from oris.schedules import ScheduleConfig
 from oris.sessions import (
     ACTIVE_SESSION_FILENAME,
     load_or_create_session,
@@ -188,6 +189,7 @@ async def run_chat(
     thread_id: str,
     console: Console | None = None,
     threat_report_store: ThreatReportStore | None = None,
+    schedule: ScheduleConfig | None = None,
 ) -> None:
     """Read chat, research, or local archive requests and print responses."""
     # Runtime text — error messages, tool output, whatever the user typed — is
@@ -224,13 +226,15 @@ async def run_chat(
                 thread_id = start_new_session(session_file_path)
                 console.print(Text(f"Started new session: {thread_id}", style="dim"))
             elif parsed.name == "show_schedule":
-                console.print(render_schedule())
+                console.print(render_schedule(schedule or ScheduleConfig()))
             elif parsed.name == "run_job":
                 # Synchronous here on purpose. A terminal running one command
                 # has nothing else to do, and a progress line that cannot be
                 # interleaved with anything is just noise.
                 console.print(f"Running {parsed.argument}…", style="dim")
-                console.print(run_job_now(parsed.argument))
+                console.print(
+                    run_job_now(parsed.argument, schedule or ScheduleConfig())
+                )
             elif parsed.name == "show_runs":
                 console.print(
                     render_runs(ScheduledRunHistory(DEFAULT_ROOT), parsed.argument)
@@ -312,6 +316,7 @@ async def _main() -> None:
                 session_file_path=session_file_path,
                 thread_id=thread_id,
                 threat_report_store=threat_report_store,
+                schedule=settings.schedule,
             )
 
 

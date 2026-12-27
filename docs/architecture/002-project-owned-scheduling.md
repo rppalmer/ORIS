@@ -28,7 +28,10 @@ single-machine deployment.
 - The `schedules.toml` file will be the source of truth for job definitions and
   cron expressions. Amended 2026-12-22: it lives in `~/.oris/`, not the
   project root, because the jobs are each user's own. The repository carries
-  `schedules.example.toml` to copy from.
+  `schedules.example.toml` to copy from. Amended 2026-12-26: the jobs are now
+  the `schedule` section of `~/.oris/settings.json`, edited on the Settings
+  page (ADR 004). The same Pydantic models validate them, and the rest of this
+  record applies unchanged.
 - Python's standard-library `tomllib` will read the file. Existing Pydantic
   models will validate the complete configuration before any job is scheduled.
 - Jobs will select an allowlisted task name such as `web_research`. The file

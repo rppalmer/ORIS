@@ -15,6 +15,14 @@
     box-sizing: border-box; width: 100%; margin: 0; padding: 0.35rem 0.5rem; font: inherit; color: var(--text);
     background: var(--surface); border: 1px solid var(--line); border-radius: 0.4rem;
   }
+  .field.wide { grid-template-columns: 1fr; }
+  .field textarea {
+    box-sizing: border-box; width: 100%; min-height: 22rem; padding: 0.5rem; color: var(--text);
+    font: 0.85rem/1.4 ui-monospace, Menlo, monospace; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 0.4rem;
+  }
+  .field.wide .problem { grid-column: 1; margin-top: 0; }
+  .field.invalid textarea { border-color: var(--error); }
   .field input[type=checkbox] { justify-self: start; width: 1.1rem; height: 1.1rem; }
   .field .note { grid-column: 2; margin-top: -0.4rem; color: var(--muted); font-size: 0.85rem; }
   .field.invalid input, .field.invalid select { border-color: var(--error); }
@@ -53,6 +61,10 @@
     <h2>MCP servers</h2>
     <p class="hint">A server that is off is never started. Features that need it say it is turned off.</p>
     <div id="servers"></div>
+    <h2>Scheduled jobs</h2>
+    <p class="hint">The time zone and the job list, as JSON. Times use cron format, such
+    as <code>0 7 * * mon-fri</code>. The README describes each kind of job.</p>
+    <div id="jobs"></div>
     <div class="actions">
       <button type="submit">Save</button>
       <span id="save-status" role="status"></span>
@@ -88,6 +100,7 @@
       ["threatsyft_python_executable", "ThreatSyft Python", "path"],
       ["threatsyft_root", "ThreatSyft project folder", "path"],
     ],
+    jobs: [["schedule", "", "json"]],
   };
   const STORAGE_LABELS = {
     checkpoint_database_path: "Conversations",
@@ -107,7 +120,12 @@
     title.textContent = label;
     row.append(title);
     let input;
-    if (kind === "switch") {
+    if (kind === "json") {
+      row.classList.add("wide");
+      input = document.createElement("textarea");
+      input.spellcheck = false;
+      input.value = JSON.stringify(value, null, 2);
+    } else if (kind === "switch") {
       input = document.createElement("input");
       input.type = "checkbox";
       input.checked = Boolean(value);
@@ -161,7 +179,8 @@
     const result = {};
     for (const [name, { input, kind }] of Object.entries(inputs)) {
       if (kind === "secret") continue;
-      if (kind === "switch") result[name] = input.checked;
+      if (kind === "json") result[name] = JSON.parse(input.value);
+      else if (kind === "switch") result[name] = input.checked;
       else if (kind === "number") result[name] = input.value === "" ? null : Number(input.value);
       else if (kind === "path") result[name] = input.value.trim() === "" ? null : input.value.trim();
       else result[name] = input.value.trim();
@@ -208,10 +227,19 @@
     event.preventDefault();
     $("save-status").textContent = "Saving…";
     $("save-status").className = "muted";
+    let changed;
+    try {
+      changed = values();
+    } catch (error) {
+      showProblems([{ setting: "schedule", problem: `Not valid JSON: ${error.message}` }]);
+      $("save-status").textContent = "Not saved. Fix the settings marked in red.";
+      $("save-status").className = "bad";
+      return;
+    }
     const response = await fetch("/api/settings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ values: values(), api_key: inputs.local_llm_api_key.input.value }),
+      body: JSON.stringify({ values: changed, api_key: inputs.local_llm_api_key.input.value }),
     });
     const body = await response.json();
     if (!response.ok) {

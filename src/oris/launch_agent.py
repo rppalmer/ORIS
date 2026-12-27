@@ -21,8 +21,6 @@ from html import escape
 from pathlib import Path
 from string import Template
 
-from oris.schedules import DEFAULT_SCHEDULE_FILE
-
 LAUNCHCTL = Path("/bin/launchctl")
 STOP_TIMEOUT_SECONDS = 30
 """How long to wait for a stopped service to leave launchd.
@@ -109,28 +107,10 @@ class LaunchAgentPaths:
         )
 
 
-def schedule_file_for(user: str) -> Path:
-    """The schedule the scheduler will read when it runs as `user`.
-
-    Checked at install time so a scheduler is never installed that can only
-    fail on start. `orisctl` often runs under sudo for another account, so the
-    home folder comes from that account, not from whoever is running this.
-    """
-    home = Path(pwd.getpwnam(user).pw_dir) if user else Path.home()
-    return home / DEFAULT_SCHEDULE_FILE.relative_to(Path.home())
-
-
 def render_plist(paths: LaunchAgentPaths) -> bool:
     """Render a valid machine-specific plist and report whether it changed."""
     if not paths.executable.is_file():
         raise FileNotFoundError(f"Service executable not found: {paths.executable}")
-    if paths.service == "scheduler":
-        schedule_file = schedule_file_for(paths.user)
-        if not schedule_file.is_file():
-            raise FileNotFoundError(
-                f"Schedule file not found: {schedule_file}. Copy "
-                "schedules.example.toml there, as that account, and edit it."
-            )
 
     substitutions = {
         "label": escape(paths.label),

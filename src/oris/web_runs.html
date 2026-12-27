@@ -53,7 +53,6 @@
   <div id="list" hidden>
     <h1>Scheduled runs</h1>
     <h2>Jobs</h2>
-    <p id="schedule-error" class="bad" hidden></p>
     <div class="scroll"><table class="data-table" id="jobs"></table></div>
     <p id="run-note" class="note" role="status" hidden></p>
     <div class="runs-heading">
@@ -212,9 +211,6 @@
   }
 
   function showList(body) {
-    const failure = document.querySelector("#schedule-error");
-    failure.textContent = body.schedule_error ?? "";
-    failure.hidden = !body.schedule_error;
     if (body.jobs.length) showJobs(body.jobs);
     if (body.runs.length) showRuns(body.runs);
     showControls(body);

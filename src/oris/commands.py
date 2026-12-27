@@ -9,7 +9,6 @@ the two interfaces describe a running turn alike.
 
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 from zoneinfo import ZoneInfo
 
@@ -22,11 +21,7 @@ from oris.scheduled_run_history import (
     ScheduledRunHistory,
     ScheduledRunListing,
 )
-from oris.schedules import (
-    DEFAULT_SCHEDULE_FILE,
-    job_next_run,
-    load_schedule_config,
-)
+from oris.schedules import ScheduleConfig, job_next_run
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle: knowledge imports this
     from oris.scheduled_runs import ScheduledRunRecordBase
@@ -404,7 +399,7 @@ def render_runs(history: ScheduledRunHistory, argument: str) -> RenderableType:
 
 
 def render_schedule(
-    path: Path = DEFAULT_SCHEDULE_FILE,
+    config: ScheduleConfig,
     *,
     now: datetime | None = None,
 ) -> RenderableType:
@@ -413,21 +408,11 @@ def render_schedule(
     Times are in the schedule's own timezone, because a schedule written for
     Detroit answered in UTC is a schedule read wrong.
 
-    A cron this cannot read is named on its own row rather than taking the
-    command down. `ScheduleConfig` only requires that `cron` is a non-empty
-    string, so a malformed expression loads happily and fails much later when
-    the scheduler starts -- which is exactly when a person wants to have been
-    told.
+    A cron that never fires is named on its own row rather than taking the
+    command down.
     """
-    try:
-        config = load_schedule_config(path)
-    except FileNotFoundError:
-        return Text(f"No schedule file at {path}.", style="yellow")
-    except (OSError, ValueError) as error:
-        return Text(f"Could not read {path}: {error}", style="yellow")
-
     if not config.jobs:
-        return Text(f"{path} configures no jobs.", style="dim")
+        return Text("No scheduled jobs are set up.", style="dim")
 
     after = now or datetime.now(ZoneInfo(config.timezone))
     table = Table(show_header=True, box=None, padding=(0, 2, 0, 0))
@@ -439,7 +424,7 @@ def render_schedule(
         try:
             fires = job_next_run(job, config.timezone, after=after)
         except ValueError as error:
-            when = Text(f"invalid cron: {error}", style="red")
+            when = Text(str(error), style="red")
         else:
             when = (
                 Text("disabled", style="dim")
@@ -451,11 +436,7 @@ def render_schedule(
     return Group(table, Text(f"Times are {config.timezone}.", style="dim"))
 
 
-def run_job_now(
-    job_id: str,
-    *,
-    path: Path = DEFAULT_SCHEDULE_FILE,
-) -> RenderableType:
+def run_job_now(job_id: str, schedule: ScheduleConfig) -> RenderableType:
     """Run one scheduled job on demand and say where its report landed.
 
     A failure is reported rather than raised. Asking for a run by hand is
@@ -465,7 +446,7 @@ def run_job_now(
     from oris.scheduled_runs import UnknownScheduledJob, run_job_by_id
 
     try:
-        record = run_job_by_id(job_id, schedule_file=path)
+        record = run_job_by_id(job_id, schedule)
     except UnknownScheduledJob as error:
         return Text(str(error), style="yellow")
     except Exception as error:  # noqa: BLE001 - a failed job is not a crash

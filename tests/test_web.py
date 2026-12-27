@@ -27,6 +27,7 @@ from oris.knowledge import KnowledgeRepository
 from oris.launch_agent import SERVICES, LaunchAgentPaths
 from oris.scheduled_run_history import ScheduledRunHistory
 from oris.scheduled_runs import ScheduledRunRecordBase
+from oris.schedules import ScheduleConfig
 from oris.threat_reports import ThreatReportStore
 from oris.web import create_app
 from oris.web_login import WebLogin
@@ -643,44 +644,29 @@ def test_the_pages_and_shared_files_are_served(tmp_path: Path) -> None:
         assert responses[path].headers["cache-control"] == "no-cache", path
 
 
-SCHEDULE = """
-timezone = "America/Detroit"
-
-[[jobs]]
-id = "good-job"
-enabled = true
-cron = "0 7 * * *"
-task = "web_research"
-prompt = "Research."
-date_window = "previous_day"
-search_category = "news"
-
-[[jobs]]
-id = "paused-job"
-enabled = false
-cron = "0 7 * * *"
-task = "web_research"
-prompt = "Research."
-date_window = "previous_day"
-search_category = "news"
-
-[[jobs]]
-id = "broken-job"
-enabled = true
-cron = "not a cron"
-task = "web_research"
-prompt = "Research."
-date_window = "previous_day"
-search_category = "news"
-"""
+SCHEDULE = ScheduleConfig.model_validate(
+    {
+        "timezone": "America/Detroit",
+        "jobs": [
+            {
+                "id": job_id,
+                "enabled": enabled,
+                "cron": "0 7 * * *",
+                "task": "web_research",
+                "prompt": "Research.",
+                "date_window": "previous_day",
+                "search_category": "news",
+            }
+            for job_id, enabled in [("good-job", True), ("paused-job", False)]
+        ],
+    }
+)
 
 
 def _runs_site(tmp_path: Path) -> dict[str, Any]:
-    schedule_file = tmp_path / "schedules.toml"
-    schedule_file.write_text(SCHEDULE, encoding="utf-8")
     return {
         "runs": ScheduledRunHistory(tmp_path / "scheduled"),
-        "schedule_file": schedule_file,
+        "running_settings": SITE_SETTINGS.model_copy(update={"schedule": SCHEDULE}),
     }
 
 
@@ -692,7 +678,7 @@ def _get(tmp_path: Path, path: str, site: dict[str, Any]) -> httpx.Response:
 
 
 def test_each_job_says_when_it_next_runs(tmp_path: Path) -> None:
-    """Disabled jobs have no next run, and a bad cron is named on its own row."""
+    """A disabled job has no next run."""
     jobs = _get(tmp_path, "/api/runs", _runs_site(tmp_path)).json()["jobs"]
     by_id = {job["id"]: job for job in jobs}
 
@@ -700,8 +686,6 @@ def test_each_job_says_when_it_next_runs(tmp_path: Path) -> None:
     assert next_run > datetime.now(UTC)
     assert by_id["paused-job"]["enabled"] is False
     assert by_id["paused-job"]["next_run"] is None
-    assert by_id["broken-job"]["next_run"] is None
-    assert by_id["broken-job"]["problem"]
 
 
 def test_recent_runs_are_newest_first_and_failures_say_why(tmp_path: Path) -> None:
@@ -743,21 +727,6 @@ def test_a_shortened_list_says_how_much_it_left_out(tmp_path: Path) -> None:
 
     assert len(body["runs"]) == 20
     assert body["total"] == 22
-
-
-def test_an_unreadable_schedule_does_not_hide_the_run_history(tmp_path: Path) -> None:
-    """Past runs are still true when the schedule file is missing or broken."""
-    write_record(tmp_path / "scheduled", "news", "2026-08-30T07:00:00Z", "only")
-    site = {
-        "runs": ScheduledRunHistory(tmp_path / "scheduled"),
-        "schedule_file": tmp_path / "missing.toml",
-    }
-
-    body = _get(tmp_path, "/api/runs", site).json()
-
-    assert "missing.toml" in body["schedule_error"]
-    assert body["jobs"] == []
-    assert [run["run_id"] for run in body["runs"]] == ["only"]
 
 
 def test_a_report_opens_formatted_and_safe(tmp_path: Path) -> None:
@@ -1311,6 +1280,25 @@ def test_a_wrong_setting_is_named_and_nothing_is_saved(tmp_path: Path) -> None:
     assert [problem["setting"] for problem in answer.json()["errors"]] == [
         "local_llm_timeout_seconds"
     ]
+    assert load_settings(tmp_path / "settings.json") == SITE_SETTINGS
+
+
+def test_a_bad_job_is_named_by_its_place_and_nothing_is_saved(tmp_path: Path) -> None:
+    """The page sends the whole schedule, so a problem has to say where it is."""
+    schedule = SCHEDULE.model_dump(mode="json")
+    schedule["jobs"][1]["cron"] = "every morning"
+
+    async def visit(client: httpx.AsyncClient) -> httpx.Response:
+        return await client.post(
+            "/api/settings", json={"values": {"schedule": schedule}}
+        )
+
+    answer = _visit(tmp_path, _model("unused"), visit)
+
+    assert answer.status_code == 400
+    [problem] = answer.json()["errors"]
+    assert problem["setting"] == "schedule"
+    assert problem["problem"].startswith("jobs → 1 → web_research → cron:")
     assert load_settings(tmp_path / "settings.json") == SITE_SETTINGS
 
 

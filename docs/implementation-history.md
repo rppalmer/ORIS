@@ -8,6 +8,40 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-26 — Scheduled jobs are edited on the Settings page
+
+The jobs moved from `~/.oris/schedules.toml` into the `schedule` section of
+`~/.oris/settings.json`. The Settings page edits that section as JSON in one
+text box, and the same Save and **Restart now** apply to it. Nothing reads
+`schedules.toml` any more. `oris-settings import-schedule` moves an existing
+one in and deletes it, and the example jobs are now in `settings.example.json`.
+
+The text box was Ryan's choice over a form for each kind of job, to see how it
+works in practice first. A form is harder to get wrong, but it needs new code
+for every new kind of job. A fallback that read `schedules.toml` when the
+section was missing was rejected: it would be permanent code for a one-time
+move, and it would leave a second file lying around that looked like it still
+mattered.
+
+A cron is now checked when the job is saved. Before, the schedule only required
+a non-empty string, so a typo loaded fine and failed when the scheduler next
+started, overnight and with nobody watching. A problem in the box names where
+it is, such as `jobs → 1 → podcast_catch_up → cron`. A cron that reads
+correctly but never fires, such as one for 30 February, still gets through,
+and the Schedules page and `/schedule` name it on its own row.
+
+The scheduler, the Schedules page and its Run now button all use the jobs the
+process started with. The page used to re-read the file on every visit. Under
+the new rule it would have shown saved jobs the scheduler was not yet running.
+The scheduler's `--schedule-file` option and `orisctl`'s check that a schedule
+file exists are gone. A new installation simply has no jobs, and the page says
+so.
+
+Writing the import's test found one real bug before it shipped. Every save
+writes the whole settings file, including an empty schedule, so "the file
+already has a schedule" was always true. The import now refuses only when the
+file already holds jobs.
+
 ## 2026-12-26 — One settings file, edited from the web site
 
 ORIS's settings lived in `~/.oris/.env`, and changing one meant a terminal on

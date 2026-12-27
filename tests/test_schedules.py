@@ -1,143 +1,96 @@
 """Tests for project-owned schedule configuration."""
 
+import json
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import ValidationError
 
-from oris.schedules import load_schedule_config, next_run_time
+from oris.schedules import ScheduleConfig, next_run_time
 
 
-def test_example_schedule_file_is_a_valid_schedule() -> None:
-    """A user who copies the example gets a schedule the scheduler accepts."""
-    project_root = Path(__file__).parents[1]
+def _news_job(**changes: Any) -> dict[str, Any]:
+    return {
+        "id": "weekday-ai-news",
+        "enabled": False,
+        "cron": "0 7 * * mon-fri",
+        "task": "web_research",
+        "prompt": "Research important AI-agent developments from yesterday.",
+        "date_window": "previous_day",
+        "search_category": "news",
+    } | changes
 
-    config = load_schedule_config(project_root / "schedules.example.toml")
-    job = next(job for job in config.jobs if job.id == "weekday-ai-news")
+
+def test_example_settings_hold_a_valid_schedule() -> None:
+    """A user who copies the example gets jobs the scheduler accepts."""
+    example = Path(__file__).parents[1] / "settings.example.json"
+
+    config = ScheduleConfig.model_validate(json.loads(example.read_text())["schedule"])
 
     assert config.timezone == "America/Detroit"
-    assert job.enabled is True
-    assert job.cron == "0 7 * * mon-fri"
-    assert job.task == "web_research"
-    assert job.prompt == (
-        "Research the most important AI-agent developments from yesterday."
+    assert [job.task for job in config.jobs] == ["web_research", "podcast_catch_up"]
+
+
+def test_a_web_research_job_is_read_into_immutable_settings() -> None:
+    """A valid Web Research job keeps every field it was given."""
+    config = ScheduleConfig.model_validate(
+        {"timezone": "America/Detroit", "jobs": [_news_job()]}
     )
+
+    job = config.jobs[0]
+    assert job.task == "web_research"
+    assert job.enabled is False
     assert job.date_window == "previous_day"
     assert job.search_category == "news"
 
 
-def test_load_schedule_config_accepts_an_allowlisted_job(tmp_path: Path) -> None:
-    """A valid Web Research job is parsed into immutable settings."""
-    schedule_file = tmp_path / "schedules.toml"
-    schedule_file.write_text(
-        """
-timezone = "America/Detroit"
-
-[[jobs]]
-id = "weekday-ai-news"
-enabled = false
-cron = "0 7 * * mon-fri"
-task = "web_research"
-prompt = "Research important AI-agent developments from yesterday."
-date_window = "previous_day"
-search_category = "news"
-""".strip()
+def test_a_podcast_job_states_its_own_run_budget() -> None:
+    """A podcast job's cost is visible in the settings rather than in the code."""
+    config = ScheduleConfig.model_validate(
+        {
+            "jobs": [
+                {
+                    "id": "nightly-podcasts",
+                    "enabled": True,
+                    "cron": "0 6 * * *",
+                    "task": "podcast_catch_up",
+                    "days": 1,
+                    "max_episodes": 5,
+                }
+            ]
+        }
     )
 
-    config = load_schedule_config(schedule_file)
-
-    assert config.jobs[0].id == "weekday-ai-news"
-    assert config.jobs[0].task == "web_research"
-    assert config.jobs[0].enabled is False
-    assert config.jobs[0].date_window == "previous_day"
-    assert config.jobs[0].search_category == "news"
+    assert config.jobs[0].max_episodes == 5
 
 
-def test_schedule_config_rejects_duplicate_job_ids(tmp_path: Path) -> None:
+def test_schedule_rejects_duplicate_job_ids() -> None:
     """Every job must have an unambiguous identifier."""
-    schedule_file = tmp_path / "schedules.toml"
-    schedule_file.write_text(
-        """
-timezone = "America/Detroit"
-
-[[jobs]]
-id = "daily-news"
-enabled = false
-cron = "0 7 * * *"
-task = "web_research"
-prompt = "First prompt."
-date_window = "previous_day"
-search_category = "news"
-
-[[jobs]]
-id = "daily-news"
-enabled = false
-cron = "0 8 * * *"
-task = "web_research"
-prompt = "Second prompt."
-date_window = "previous_day"
-search_category = "news"
-""".strip()
-    )
-
-    with pytest.raises(ValidationError, match="Duplicate job IDs: daily-news"):
-        load_schedule_config(schedule_file)
+    with pytest.raises(ValidationError, match="Duplicate job IDs: weekday-ai-news"):
+        ScheduleConfig.model_validate(
+            {"jobs": [_news_job(), _news_job(cron="0 8 * * *")]}
+        )
 
 
-def test_schedule_config_rejects_unknown_timezone(tmp_path: Path) -> None:
-    """Schedule calculations require an explicit known time zone."""
-    schedule_file = tmp_path / "schedules.toml"
-    schedule_file.write_text('timezone = "Not/A-Time-Zone"')
-
+def test_schedule_rejects_unknown_timezone() -> None:
+    """Schedule calculations require a known time zone."""
     with pytest.raises(ValidationError, match="Unknown timezone"):
-        load_schedule_config(schedule_file)
+        ScheduleConfig.model_validate({"timezone": "Not/A-Time-Zone"})
 
 
-def test_schedule_config_rejects_unapproved_tasks(tmp_path: Path) -> None:
+def test_schedule_rejects_unapproved_tasks() -> None:
     """Configuration cannot name arbitrary executables or callables."""
-    schedule_file = tmp_path / "schedules.toml"
-    schedule_file.write_text(
-        """
-timezone = "America/Detroit"
-
-[[jobs]]
-id = "unsafe-task"
-enabled = false
-cron = "0 7 * * *"
-task = "shell_command"
-prompt = "Do something."
-date_window = "previous_day"
-search_category = "news"
-""".strip()
-    )
-
     with pytest.raises(ValidationError, match="web_research"):
-        load_schedule_config(schedule_file)
+        ScheduleConfig.model_validate({"jobs": [_news_job(task="shell_command")]})
 
 
-def test_a_podcast_job_states_its_own_run_budget(tmp_path) -> None:
-    """A podcast job's cost is visible in the file rather than in the code."""
-    schedule_file = tmp_path / "schedules.toml"
-    schedule_file.write_text(
-        'timezone = "America/Detroit"\n\n'
-        "[[jobs]]\n"
-        'id = "nightly-podcasts"\n'
-        "enabled = true\n"
-        'cron = "0 6 * * *"\n'
-        'task = "podcast_catch_up"\n'
-        "days = 1\n"
-        "max_episodes = 5\n",
-        encoding="utf-8",
-    )
-
-    config = load_schedule_config(schedule_file)
-
-    job = config.jobs[0]
-    assert job.task == "podcast_catch_up"
-    assert job.days == 1
-    assert job.max_episodes == 5
+def test_schedule_rejects_a_cron_it_cannot_read() -> None:
+    """A bad cron is refused when it is saved, not found when the scheduler starts."""
+    with pytest.raises(ValidationError, match="Wrong number of fields"):
+        ScheduleConfig.model_validate({"jobs": [_news_job(cron="not a cron")]})
 
 
 def test_next_run_time_is_in_the_schedule_timezone() -> None:
@@ -164,18 +117,3 @@ def test_next_run_time_skips_the_weekend_for_a_weekday_job() -> None:
     )
 
     assert when.strftime("%a") == "Mon"
-
-
-def test_next_run_time_rejects_a_cron_it_cannot_read() -> None:
-    """The schedule file only checks that cron is a non-empty string.
-
-    A malformed expression is accepted at load and only fails when the
-    scheduler starts, so the one command that shows schedules has to be able
-    to say which line is wrong.
-    """
-    with pytest.raises(ValueError):
-        next_run_time(
-            "not a cron",
-            "America/Detroit",
-            after=datetime(2026, 8, 31, 8, 0, tzinfo=ZoneInfo("America/Detroit")),
-        )

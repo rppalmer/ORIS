@@ -15,18 +15,33 @@ site. Settings that belong to the MCP servers or to oMLX stay with them. The
 site has had a login since ADR 003, which is what makes editing the model
 server address and the API key from a page acceptable.
 
-This ADR covers the settings file and the settings page. The schedule editor
-and the system prompt editor come later, each with its own design.
+This ADR covers the settings file, the settings page and, since 2026-12-26,
+the schedule editor. The system prompt editor comes later, with its own design.
 
 ## Decision
 
 ### One file
 
 All of ORIS's settings move into `~/.oris/settings.json`, readable only by the
-account ORIS runs as, because it holds the API key. The jobs stay in
-`~/.oris/schedules.toml` for now. They move into the same file, as one section,
-when the schedule editor is built, because that editor changes how jobs are
-read and saved anyway.
+account ORIS runs as, because it holds the API key.
+
+Amended 2026-12-26: the jobs are now the file's `schedule` section, holding the
+time zone and the job list. `schedules.toml` is no longer read anywhere.
+`oris-settings import-schedule` moves an existing one in once and deletes it.
+A fallback that read `schedules.toml` when the section was missing was
+rejected, because it would be permanent code for a one-time move, and it would
+leave a second file that looked like it still mattered.
+
+The Settings page edits the section as JSON in one text box, with the cron
+written as standard cron. A form for each kind of job was considered, and
+deferred until the raw box proves too awkward: it needs new code for every new
+kind of job. A cron that cannot be read is refused on save, along with every
+other check the scheduler makes. Before this, a bad cron loaded fine and only
+failed when the scheduler next started.
+
+The scheduler, the Schedules page and its Run now button all use the jobs the
+process started with. The page used to re-read the file on every visit, which
+would show jobs the scheduler was not running.
 
 JSON rather than TOML, because Python's standard library both reads and writes
 JSON. It reads TOML but cannot write it, so a page that saves TOML would need a

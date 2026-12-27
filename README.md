@@ -31,8 +31,8 @@ reports. It is read-only with respect to external systems.
   selects it, because enrichment sends indicators to third-party providers.
 - SQLite stores resumable chat sessions and a separate searchable archive of
   successful chat exchanges and scheduled reports.
-- APScheduler runs validated jobs from your `~/.oris/schedules.toml` file
-  and writes timestamped Markdown reports and JSON run records.
+- APScheduler runs validated jobs from the `schedule` section of your
+  `~/.oris/settings.json` and writes timestamped Markdown reports and JSON run records.
 - Optional Phoenix tracing stays on the local machine. LangSmith tracing is
   disabled by configuration.
 
@@ -89,6 +89,14 @@ It refuses to overwrite a settings file that already exists.
 .venv/bin/oris-settings import
 ```
 
+If you also had `~/.oris/schedules.toml`, move its jobs in the same way. This
+deletes `schedules.toml` once the jobs are in `settings.json`, and refuses if
+`settings.json` already has jobs.
+
+```shell
+.venv/bin/oris-settings import-schedule
+```
+
 | Setting | Purpose |
 | --- | --- |
 | `local_llm_base_url` | oMLX API base URL reachable from the machine running ORIS |
@@ -107,6 +115,7 @@ It refuses to overwrite a settings file that already exists.
 | `knowledge_database_path` | The `/recall` archive (default `~/.oris/data/knowledge.sqlite`) |
 | `read_state_database_path` | Which podcast episodes have been handled (default `~/.oris/data/read_state.sqlite`) |
 | `threat_report_directory` | Stored Threat Intel evidence (default `~/.oris/artifacts/threat`) |
+| `schedule` | The time zone and the scheduled jobs; see [Scheduled jobs](#scheduled-jobs) (default: no jobs) |
 
 A server that is turned off is never started, and the features that need it
 say so. Every storage path already defaults to somewhere under `~/.oris`; the
@@ -142,7 +151,6 @@ Configuration lives outside both checkouts and is not in git, so copy it across:
 ```shell
 # from the machine that already works
 scp ~/.oris/settings.json     <host>:~/.oris/settings.json
-scp ~/.oris/schedules.toml    <host>:~/.oris/schedules.toml
 scp ~/.net-razor/.env         <host>:~/.net-razor/.env
 scp ~/.net-razor/podcasts.txt <host>:~/.net-razor/
 
@@ -279,34 +287,58 @@ automatically inserted into a new session's context.
 
 ## Scheduled jobs
 
-Recurring jobs live in `~/.oris/schedules.toml`, beside `settings.json`. The jobs are
-yours, so the file is not part of the repository. Start from the example, as
-the account the scheduler runs as:
+Recurring jobs are the `schedule` section of `~/.oris/settings.json`. Edit
+them in the Scheduled jobs box on the Settings page, or in the file. A new
+installation has none. `settings.example.json` has two to start from: a weekday
+Web Research job and an overnight Podcast Catch-up job.
 
-```shell
-cp schedules.example.toml ~/.oris/schedules.toml
+```json
+"schedule": {
+  "timezone": "America/Detroit",
+  "jobs": [
+    {
+      "id": "weekday-ai-news",
+      "enabled": true,
+      "cron": "0 7 * * mon-fri",
+      "task": "web_research",
+      "prompt": "Research the most important AI-agent developments from yesterday.",
+      "date_window": "previous_day",
+      "search_category": "news"
+    },
+    {
+      "id": "overnight-podcast-catch-up",
+      "enabled": true,
+      "cron": "0 3-6 * * *",
+      "task": "podcast_catch_up",
+      "days": 3,
+      "max_episodes": 8
+    }
+  ]
+}
 ```
 
-The example has a weekday Web Research job and an overnight Podcast Catch-up
-job. The feed list for podcasts stays in Net-Razor. Restart the scheduler after
-changing the file, because it only reads it when it starts. `orisctl` refuses
-to install the scheduler until the file exists.
+Every job has an `id` of lower-case words joined by hyphens, an `enabled`
+switch, a `cron` time in standard five-field cron format, and a `task`:
 
-```toml
-[[jobs]]
-id = "nightly-podcasts"
-enabled = true
-cron = "0 6 * * *"
-task = "podcast_catch_up"
-days = 1
-max_episodes = 5
-```
+- `web_research` takes a `prompt`, `date_window` (only `previous_day`) and
+  `search_category` (such as `news`).
+- `podcast_catch_up` takes `days`, how far back to look, and `max_episodes`,
+  the most episodes one run handles. The feed list stays in Net-Razor.
 
-`max_episodes` and `cron` are related numbers. A scheduled run is the only one
-that transcribes a whole catch-up, and a run that transcribes its whole budget
-can take a long time; a job still running when its next firing is due has that
-firing skipped in silence. A scheduled run also acknowledges its episodes,
-which is one-way — they leave the queue and do not come back.
+A job is checked when it is saved, cron included, and a wrong one is named and
+not saved. The scheduler reads the jobs when it starts, so restart it after a
+change; the Settings page's **Restart now** does that.
+
+`max_episodes` and `cron` are related numbers. A run handles up to
+`max_episodes` and stops, and the next firing takes whatever is left. Episodes
+are taken round-robin across feeds, so a budget below the number of feeds that
+are publishing never reaches the ones at the back, and their episodes pass the
+`days` limit unread. A budget of 2 did exactly that on 14 and 15 September. A
+scheduled run is the only one that transcribes a whole catch-up. Eight episodes
+take about 40 minutes when every one needs Whisper, which fits inside an hourly
+firing. A job still running when its next firing is due has that firing skipped
+in silence. A scheduled run also acknowledges its episodes, which is one-way:
+they leave the queue and do not come back.
 
 Run one enabled job immediately by its configured ID:
 
@@ -622,14 +654,15 @@ not stop it, and it appears in the history when it finishes. Pressing **Run now*
 again while that job is still running does nothing. The job runs inside the web
 server, not the scheduler, so it does not wait for the scheduler or stop it.
 
-The page shows the history of the machine serving the site. It reads the jobs
-from `~/.oris/schedules.toml` of the account running the site, and the history
+The page shows the history of the machine serving the site. It shows the jobs
+the site started with, so a change saved on the Settings page appears after
+**Restart now**. It reads the history
 from `artifacts/scheduled` in the folder the site was started in, so start
 `oris-web` from the project folder.
 
 **Settings** shows and changes `~/.oris/settings.json`: the model and its
-server, the API key, tracing, how long Threat Intel reports are kept, and each
-MCP server, with a switch to turn it off. The API key is never shown, only
+server, the API key, tracing, how long Threat Intel reports are kept, each
+MCP server, with a switch to turn it off, and the scheduled jobs. The API key is never shown, only
 replaced. The model is picked from the models the server reports. A change is
 checked before it is saved, and a wrong one is named and not saved. Storage
 paths are shown but can only be changed in the file, because a wrong one can

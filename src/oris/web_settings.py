@@ -35,6 +35,7 @@ EDITABLE = frozenset(
         "threatsyft_enabled",
         "threatsyft_python_executable",
         "threatsyft_root",
+        "schedule",
     }
 )
 """What the page may change. The API key is changed separately and never shown."""
@@ -64,13 +65,14 @@ async def served_models(settings: Settings) -> list[str]:
 
 
 def _problems(error: ValidationError) -> list[dict[str, str]]:
-    return [
-        {
-            "setting": str(problem["loc"][0]) if problem["loc"] else "",
-            "problem": problem["msg"],
-        }
-        for problem in error.errors()
-    ]
+    found = []
+    for problem in error.errors():
+        setting, *inside = [*map(str, problem["loc"])] or [""]
+        # A problem inside the schedule says where, such as `jobs → 0 → cron`.
+        where = " → ".join(inside)
+        message = f"{where}: {problem['msg']}" if where else problem["msg"]
+        found.append({"setting": setting, "problem": message})
+    return found
 
 
 def settings_routes(

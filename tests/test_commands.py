@@ -23,6 +23,7 @@ from oris.scheduled_run_history import (
     ScheduledRunHistory,
     ScheduledRunListing,
 )
+from oris.schedules import ScheduleConfig
 
 
 def test_command_help_shows_bracketed_usage_verbatim(capsys) -> None:
@@ -370,79 +371,63 @@ def test_render_runs_reports_an_unknown_handle(tmp_path) -> None:
     assert "zzzzzzzz" in _runs_output(tmp_path, "zzzzzzzz")
 
 
-SCHEDULE = """
-timezone = "America/Detroit"
+SCHEDULE = ScheduleConfig.model_validate(
+    {
+        "timezone": "America/Detroit",
+        "jobs": [
+            {
+                "id": "weekday-ai-news",
+                "enabled": True,
+                "cron": "0 7 * * mon-fri",
+                "task": "web_research",
+                "prompt": "Research the most important AI-agent developments.",
+                "date_window": "previous_day",
+                "search_category": "news",
+            },
+            {
+                "id": "paused-job",
+                "enabled": False,
+                "cron": "0 3 * * *",
+                "task": "podcast_catch_up",
+                "days": 3,
+                "max_episodes": 2,
+            },
+        ],
+    }
+)
 
-[[jobs]]
-id = "weekday-ai-news"
-enabled = true
-cron = "0 7 * * mon-fri"
-task = "web_research"
-prompt = "Research the most important AI-agent developments from yesterday."
-date_window = "previous_day"
-search_category = "news"
 
-[[jobs]]
-id = "paused-job"
-enabled = false
-cron = "0 3 * * *"
-task = "podcast_catch_up"
-days = 3
-max_episodes = 2
-"""
-
-
-def _schedule_output(path, now=None) -> str:
+def _schedule_output(config: ScheduleConfig, now=None) -> str:
     console = Console(width=110)
     detroit = ZoneInfo("America/Detroit")
     with console.capture() as captured:
         console.print(
             render_schedule(
-                path, now=now or datetime(2026, 8, 31, 8, 0, tzinfo=detroit)
+                config, now=now or datetime(2026, 8, 31, 8, 0, tzinfo=detroit)
             )
         )
     return captured.get()
 
 
-def test_schedule_shows_each_job_and_when_it_next_runs(tmp_path) -> None:
+def test_schedule_shows_each_job_and_when_it_next_runs() -> None:
     """The question this answers is "is this going to happen, and when"."""
-    path = tmp_path / "schedules.toml"
-    path.write_text(SCHEDULE, encoding="utf-8")
-
-    output = _schedule_output(path)
+    output = _schedule_output(SCHEDULE)
 
     assert "weekday-ai-news" in output
     assert "Sep 01 07:00" in output
 
 
-def test_schedule_gives_a_disabled_job_no_next_run(tmp_path) -> None:
+def test_schedule_gives_a_disabled_job_no_next_run() -> None:
     """A disabled job has no next run, and saying one would be a lie."""
-    path = tmp_path / "schedules.toml"
-    path.write_text(SCHEDULE, encoding="utf-8")
-
-    output = _schedule_output(path)
+    output = _schedule_output(SCHEDULE)
 
     assert "paused-job" in output
     assert "disabled" in output
 
 
-def test_schedule_names_a_cron_it_cannot_read(tmp_path) -> None:
-    """A malformed cron loads fine and only fails when the scheduler starts."""
-    path = tmp_path / "schedules.toml"
-    path.write_text(
-        SCHEDULE.replace('cron = "0 7 * * mon-fri"', 'cron = "not a cron"'),
-        encoding="utf-8",
-    )
-
-    output = _schedule_output(path)
-
-    assert "weekday-ai-news" in output
-    assert "invalid" in output.lower()
-
-
-def test_schedule_says_plainly_when_there_is_no_schedule_file(tmp_path) -> None:
-    """A missing file must not surface as a traceback in the interface."""
-    assert "No schedule file" in _schedule_output(tmp_path / "absent.toml")
+def test_schedule_says_plainly_when_there_are_no_jobs() -> None:
+    """A new installation has no jobs, and says so rather than showing nothing."""
+    assert "No scheduled jobs" in _schedule_output(ScheduleConfig())
 
 
 def test_schedule_is_answered_by_the_interface() -> None:
@@ -464,28 +449,22 @@ def test_schedule_run_without_a_job_says_what_it_wants() -> None:
     assert "Usage: /schedule run <job>" in parsed.message
 
 
-def test_running_an_unknown_job_reports_it_rather_than_raising(tmp_path) -> None:
+def test_running_an_unknown_job_reports_it_rather_than_raising() -> None:
     """Asking by hand is how a person checks a job works at all.
 
     Taking the interface down is the least useful possible answer to "does
     this run", so a bad name, a disabled job and a job that throws are all
     reported into the conversation.
     """
-    path = tmp_path / "schedules.toml"
-    path.write_text(SCHEDULE, encoding="utf-8")
-
     console = Console(width=100)
     with console.capture() as captured:
-        console.print(run_job_now("no-such-job", path=path))
+        console.print(run_job_now("no-such-job", SCHEDULE))
     assert "Unknown scheduled job: no-such-job" in captured.get()
 
 
-def test_running_a_disabled_job_refuses_it(tmp_path) -> None:
+def test_running_a_disabled_job_refuses_it() -> None:
     """Disabled describes the job, not only what the scheduler does with it."""
-    path = tmp_path / "schedules.toml"
-    path.write_text(SCHEDULE, encoding="utf-8")
-
     console = Console(width=100)
     with console.capture() as captured:
-        console.print(run_job_now("paused-job", path=path))
+        console.print(run_job_now("paused-job", SCHEDULE))
     assert "disabled" in captured.get()

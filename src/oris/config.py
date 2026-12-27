@@ -15,6 +15,8 @@ from pydantic import (
     StringConstraints,
 )
 
+from oris.schedules import ScheduleConfig
+
 NonEmptyString = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1),
@@ -114,6 +116,8 @@ class Settings(BaseModel):
     knowledge_database_path: ConfiguredPath = ORIS_HOME / "data" / "knowledge.sqlite"
     read_state_database_path: ConfiguredPath = ORIS_HOME / "data" / "read_state.sqlite"
     threat_report_directory: ConfiguredPath = ORIS_HOME / "artifacts" / "threat"
+    # The scheduled jobs. A new installation has none until some are added.
+    schedule: ScheduleConfig = ScheduleConfig()
 
     @property
     def net_syphon_executable(self) -> Path | None:

@@ -6,19 +6,14 @@ import logging
 import signal
 from collections.abc import Awaitable, Callable
 from datetime import datetime
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
+from oris.config import load_settings
 from oris.scheduled_runs import run_scheduled_job_async
-from oris.schedules import (
-    DEFAULT_SCHEDULE_FILE,
-    ScheduleConfig,
-    ScheduledJob,
-    load_schedule_config,
-)
+from oris.schedules import ScheduleConfig, ScheduledJob
 
 logger = logging.getLogger(__name__)
 
@@ -86,16 +81,9 @@ async def serve(scheduler: AsyncIOScheduler) -> None:
 
 def main() -> None:
     """Run configured ORIS jobs on their project-owned schedules."""
-    parser = argparse.ArgumentParser(description=main.__doc__)
-    parser.add_argument(
-        "--schedule-file",
-        type=Path,
-        default=DEFAULT_SCHEDULE_FILE,
-        help="Schedule configuration path (default: ~/.oris/schedules.toml)",
-    )
-    args = parser.parse_args()
+    argparse.ArgumentParser(description=main.__doc__).parse_args()
 
-    config = load_schedule_config(args.schedule_file)
+    config = load_settings().schedule
     timezone = ZoneInfo(config.timezone)
 
     from oris.web_research_app import (

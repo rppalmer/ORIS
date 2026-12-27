@@ -6,7 +6,6 @@ from time import monotonic
 from unittest.mock import Mock
 from zoneinfo import ZoneInfo
 
-import pytest
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from oris.scheduler import create_scheduler, run_until_stopped
@@ -81,17 +80,6 @@ def test_create_scheduler_registers_a_catch_up_job() -> None:
         "podcast-catch-up"
     ]
     assert scheduled_jobs[0].args == (job,)
-
-
-def test_create_scheduler_rejects_invalid_cron() -> None:
-    """Official CronTrigger validation rejects an invalid expression."""
-    config = ScheduleConfig(
-        timezone="America/Detroit",
-        jobs=(make_job("bad-cron", enabled=True, cron="not a cron"),),
-    )
-
-    with pytest.raises(ValueError):
-        create_scheduler(config, Mock())
 
 
 def test_run_until_stopped_shuts_down_when_it_is_asked_to() -> None:

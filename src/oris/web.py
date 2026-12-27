@@ -62,11 +62,7 @@ from oris.scheduled_runs import (
     UnknownScheduledJob,
     run_job_by_id_async,
 )
-from oris.schedules import (
-    DEFAULT_SCHEDULE_FILE,
-    job_next_run,
-    load_schedule_config,
-)
+from oris.schedules import ScheduleConfig, job_next_run
 from oris.sessions import delete_session, list_sessions, session_transcript
 from oris.threat_intel import call_tool
 from oris.threat_reports import ThreatReportStore
@@ -145,17 +141,8 @@ def _threatsyft_failed(error: Exception) -> JSONResponse:
     )
 
 
-def _schedule(path: Path) -> dict[str, Any]:
-    """The configured jobs and when each next fires.
-
-    A file that cannot be read is reported rather than raised, because the
-    history of past runs is still worth showing without it.
-    """
-    try:
-        config = load_schedule_config(path)
-    except (OSError, ValueError) as error:
-        return {"jobs": [], "schedule_error": f"Could not read {path}: {error}"}
-
+def _schedule(config: ScheduleConfig) -> list[dict[str, Any]]:
+    """The jobs this process started with, and when each next fires."""
     now = datetime.now(ZoneInfo(config.timezone))
     jobs = []
     for job in config.jobs:
@@ -175,7 +162,7 @@ def _schedule(path: Path) -> dict[str, Any]:
                 "problem": problem,
             }
         )
-    return {"jobs": jobs, "schedule_error": None}
+    return jobs
 
 
 def _whole_number(value: str | None, default: int) -> int:
@@ -212,7 +199,6 @@ def create_app(
     evidence: ThreatReportStore,
     trace_database_path: Path,
     runs: ScheduledRunHistory = _RECORDED_RUNS,
-    schedule_file: Path = DEFAULT_SCHEDULE_FILE,
     services: dict[str, LaunchAgentPaths] | None = None,
     run_job: Callable[[str], Awaitable[ScheduledRunRecordBase]] | None = None,
     phoenix_url: str = "",
@@ -228,13 +214,14 @@ def create_app(
     ThreatSyft and Net-Razor are loaded on first use rather than here, so the
     site still starts and chats on a machine where either is missing or broken.
     """
+    schedule = running_settings.schedule if running_settings else ScheduleConfig()
     threatsyft: dict[str, BaseTool] | None = None
     research: BaseTool | None = None
     feeds: BaseTool | None = None
     if run_job is None:
 
         def run_job(job_id: str) -> Awaitable[ScheduledRunRecordBase]:
-            return run_job_by_id_async(job_id, schedule_file=schedule_file)
+            return run_job_by_id_async(job_id, schedule)
 
     if services is None:
         services = {
@@ -397,7 +384,7 @@ def create_app(
         listing = runs.recent(size, job_id=job, offset=(page - 1) * size)
         return JSONResponse(
             {
-                **_schedule(schedule_file),
+                "jobs": _schedule(schedule),
                 "runs": [_run(run) for run in listing.runs],
                 "total": listing.total,
                 "page": page,
@@ -494,9 +481,7 @@ def create_app(
 
     def service_list(_request: Request) -> JSONResponse:
         upcoming = [
-            job
-            for job in _schedule(schedule_file)["jobs"]
-            if job["enabled"] and job["next_run"]
+            job for job in _schedule(schedule) if job["enabled"] and job["next_run"]
         ]
         newest = newest_trace_at(trace_database_path)
         return JSONResponse(

@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 from langgraph.graph.state import CompiledStateGraph
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
+from oris.config import load_settings
 from oris.knowledge import KnowledgeDocument, KnowledgeRepository
 from oris.podcast_catch_up import (
     PreparedPodcastCatchUpOutput,
@@ -20,12 +21,11 @@ from oris.podcast_catch_up import (
 from oris.read_state import ProcessedItemStore
 from oris.scheduled_run_history import DEFAULT_ROOT
 from oris.schedules import (
-    DEFAULT_SCHEDULE_FILE,
     ConfiguredScheduledJob,
     JobId,
     PodcastCatchUpScheduledJob,
+    ScheduleConfig,
     WebResearchScheduledJob,
-    load_schedule_config,
 )
 from oris.search import SearchCategory
 
@@ -257,8 +257,8 @@ class UnknownScheduledJob(LookupError):
 
 def _resolve_job(
     job_id: str,
-    schedule_file: Path,
-) -> tuple[ConfiguredScheduledJob, str]:
+    schedule: ScheduleConfig,
+) -> ConfiguredScheduledJob:
     """Find one runnable job by name, or say why it is not one.
 
     Naming a job and running it is wanted from several places -- the command
@@ -267,22 +267,20 @@ def _resolve_job(
     job" means or whether a disabled job runs when asked for directly. It does not:
     disabled is a statement about the job, not about the scheduler.
     """
-    schedule_config = load_schedule_config(schedule_file)
-    job = next((item for item in schedule_config.jobs if item.id == job_id), None)
+    job = next((item for item in schedule.jobs if item.id == job_id), None)
     if job is None:
         raise UnknownScheduledJob(f"Unknown scheduled job: {job_id}")
     if not job.enabled:
         raise UnknownScheduledJob(f"Scheduled job is disabled: {job_id}")
-    return job, schedule_config.timezone
+    return job
 
 
 async def run_job_by_id_async(
     job_id: str,
-    *,
-    schedule_file: Path = DEFAULT_SCHEDULE_FILE,
+    schedule: ScheduleConfig,
 ) -> ScheduledRunRecordBase:
     """Run one configured job by name from inside a running event loop."""
-    job, timezone = _resolve_job(job_id, schedule_file)
+    job = _resolve_job(job_id, schedule)
 
     from oris.web_research_app import (
         build_podcast_catch_up_preparation,
@@ -296,34 +294,24 @@ async def run_job_by_id_async(
         web_research_graph,
         knowledge_repository,
         read_state_store,
-        current_date=datetime.now(ZoneInfo(timezone)).date(),
+        current_date=datetime.now(ZoneInfo(schedule.timezone)).date(),
         build_podcast_catch_up=build_podcast_catch_up_preparation,
     )
 
 
-def run_job_by_id(
-    job_id: str,
-    *,
-    schedule_file: Path = DEFAULT_SCHEDULE_FILE,
-) -> ScheduledRunRecordBase:
+def run_job_by_id(job_id: str, schedule: ScheduleConfig) -> ScheduledRunRecordBase:
     """Run one configured job by name, for a caller with no event loop."""
-    return asyncio.run(run_job_by_id_async(job_id, schedule_file=schedule_file))
+    return asyncio.run(run_job_by_id_async(job_id, schedule))
 
 
 def main() -> None:
     """Run one named job manually without starting a scheduler."""
     parser = argparse.ArgumentParser(description=main.__doc__)
-    parser.add_argument("job_id", help="Enabled job ID from the schedule file")
-    parser.add_argument(
-        "--schedule-file",
-        type=Path,
-        default=DEFAULT_SCHEDULE_FILE,
-        help="Schedule configuration path (default: ~/.oris/schedules.toml)",
-    )
+    parser.add_argument("job_id", help="Enabled job ID from the schedule setting")
     args = parser.parse_args()
 
     try:
-        record = run_job_by_id(args.job_id, schedule_file=args.schedule_file)
+        record = run_job_by_id(args.job_id, load_settings().schedule)
     except UnknownScheduledJob as error:
         parser.error(str(error))
     print(f"Scheduled run succeeded: {record.report_path}")

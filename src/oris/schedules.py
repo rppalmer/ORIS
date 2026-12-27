@@ -1,13 +1,12 @@
-"""Validated configuration for scheduled ORIS jobs."""
+"""Validated configuration for scheduled ORIS jobs, the `schedule` setting."""
 
-import tomllib
 from datetime import datetime
-from pathlib import Path
 from typing import Annotated, Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from apscheduler.triggers.cron import CronTrigger
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -16,7 +15,6 @@ from pydantic import (
     model_validator,
 )
 
-from oris.config import ORIS_HOME, NonEmptyString
 from oris.search import SearchCategory
 
 JobId = Annotated[
@@ -29,6 +27,17 @@ JobId = Annotated[
 ]
 
 
+def _readable_cron(value: str) -> str:
+    # Checked here so a bad line is refused when it is saved, not found when
+    # the scheduler next starts.
+    CronTrigger.from_crontab(value, timezone="UTC")
+    return value
+
+
+Cron = Annotated[str, AfterValidator(_readable_cron)]
+Prompt = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
 class ScheduledJob(BaseModel):
     """Settings shared by every allowlisted scheduled job."""
 
@@ -36,14 +45,14 @@ class ScheduledJob(BaseModel):
 
     id: JobId
     enabled: bool
-    cron: NonEmptyString
+    cron: Cron
 
 
 class WebResearchScheduledJob(ScheduledJob):
     """One scheduled Web Research job."""
 
     task: Literal["web_research"]
-    prompt: NonEmptyString
+    prompt: Prompt
     date_window: Literal["previous_day"]
     search_category: SearchCategory
 
@@ -75,7 +84,7 @@ class ScheduleConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
-    timezone: NonEmptyString
+    timezone: str = "UTC"
     jobs: tuple[ConfiguredScheduledJob, ...] = ()
 
     @field_validator("timezone")
@@ -84,7 +93,7 @@ class ScheduleConfig(BaseModel):
         """Reject time zones unavailable to the local runtime."""
         try:
             ZoneInfo(value)
-        except ZoneInfoNotFoundError as error:
+        except (ZoneInfoNotFoundError, ValueError) as error:
             raise ValueError(f"Unknown timezone: {value}") from error
         return value
 
@@ -100,27 +109,11 @@ class ScheduleConfig(BaseModel):
         return self
 
 
-DEFAULT_SCHEDULE_FILE = ORIS_HOME / "schedules.toml"
-"""Where the schedule lives: beside `settings.json`, because the jobs are each user's own.
-
-The repository carries `schedules.example.toml` to copy from, the way it
-carries `settings.example.json`. Kept out of the checkout so editing a job never makes
-the checkout differ from the repository.
-
-One constant rather than the same literal in each caller, so a command that
-shows the schedule cannot end up reading a different file from the one the
-scheduler runs.
-"""
-
-
 def next_run_time(cron: str, timezone: str, *, after: datetime) -> datetime:
     """When a cron expression next fires, in its own timezone.
 
-    Raises `ValueError` for an expression this cannot read. The schedule file
-    only checks that `cron` is a non-empty string, so a malformed one loads
-    happily and fails later when the scheduler starts. Anything showing a
-    schedule has to be able to name the line that is wrong rather than fall
-    over on it.
+    Raises `ValueError` for an expression that never fires, such as one for
+    30 February, which reads correctly and so passes the schedule's checks.
     """
     trigger = CronTrigger.from_crontab(cron, timezone=ZoneInfo(timezone))
     when = trigger.get_next_fire_time(None, after)
@@ -139,15 +132,8 @@ def job_next_run(
 
     A disabled job gets no time at all. Computing one would be accurate about
     the cron and wrong about what will happen. Raises `ValueError` for a cron
-    this cannot read, as `next_run_time` does.
+    that never fires, as `next_run_time` does.
     """
     if not job.enabled:
         return None
     return next_run_time(job.cron, timezone, after=after)
-
-
-def load_schedule_config(path: Path = DEFAULT_SCHEDULE_FILE) -> ScheduleConfig:
-    """Load and validate a TOML schedule file."""
-    with path.open("rb") as schedule_file:
-        values = tomllib.load(schedule_file)
-    return ScheduleConfig.model_validate(values)

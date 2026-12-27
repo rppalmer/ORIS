@@ -1,18 +1,21 @@
-"""`oris-settings import`: build the settings file once from an existing `.env`.
+"""`oris-settings`: move older settings files into `settings.json`, once each.
 
-Run once on each machine, as the account that runs ORIS (ADR 004). It refuses to
-overwrite a settings file that already exists, so running it twice cannot undo
-changes made on the Settings page since.
+Run as the account that runs ORIS (ADR 004). `import` builds the settings file
+from `.env`, and `import-schedule` adds the jobs from `schedules.toml`. Neither
+overwrites what it would replace, so running one twice cannot undo changes made
+on the Settings page since.
 """
 
 import argparse
+import tomllib
 from pathlib import Path
 
 from pydantic import ValidationError
 
-from oris.config import ORIS_HOME, SETTINGS_FILE, Settings, save_settings
+from oris.config import ORIS_HOME, SETTINGS_FILE, Settings, load_settings, save_settings
 
 ENV_FILE = ORIS_HOME / ".env"
+SCHEDULE_FILE = ORIS_HOME / "schedules.toml"
 
 SETTING_FOR_VARIABLE = {
     "LOCAL_LLM_BASE_URL": "local_llm_base_url",
@@ -85,12 +88,46 @@ def import_settings(env_file: Path, settings_file: Path) -> list[str]:
     )
 
 
+def import_schedule(schedule_file: Path, settings_file: Path) -> None:
+    """Add the jobs in `schedule_file` to the settings file, then delete it.
+
+    Raises `FileExistsError` if the settings file already has jobs. Only jobs
+    count: every save writes the schedule section, empty or not.
+    """
+    settings = load_settings(settings_file)
+    if settings.schedule.jobs:
+        raise FileExistsError(f"{settings_file} already has jobs; nothing was changed.")
+    with schedule_file.open("rb") as file:
+        schedule = tomllib.load(file)
+    save_settings(
+        Settings.model_validate({**settings.model_dump(), "schedule": schedule}),
+        settings_file,
+    )
+    schedule_file.unlink()
+
+
 def main() -> None:
     """Manage ORIS's settings file."""
     parser = argparse.ArgumentParser(prog="oris-settings", description=main.__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("import", help=f"build {SETTINGS_FILE} once from {ENV_FILE}")
-    parser.parse_args()
+    commands.add_parser(
+        "import-schedule", help=f"move the jobs in {SCHEDULE_FILE} into {SETTINGS_FILE}"
+    )
+    command = parser.parse_args().command
+
+    if command == "import-schedule":
+        try:
+            import_schedule(SCHEDULE_FILE, SETTINGS_FILE)
+        except (FileExistsError, FileNotFoundError, tomllib.TOMLDecodeError) as error:
+            raise SystemExit(str(error)) from None
+        except ValidationError as error:
+            raise SystemExit(
+                f"{SCHEDULE_FILE} has jobs ORIS cannot use:\n{error}"
+            ) from None
+        print(f"Moved the jobs into {SETTINGS_FILE} and deleted {SCHEDULE_FILE}.")
+        print("Restart the scheduler and the site to use them.")
+        return
 
     try:
         ignored = import_settings(ENV_FILE, SETTINGS_FILE)

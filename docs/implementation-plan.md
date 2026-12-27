@@ -78,7 +78,8 @@ by both front ends. A tabbed terminal interface, `oris-tui`, was removed on
 
 Local Phoenix tracing, the project-owned APScheduler runtime, and scheduled run
 history are working. The scheduler can run Web Research or Podcast
-Catch-up directly from a validated `schedules.toml` entry. Only the scheduled
+Catch-up directly from a validated job in the `schedule` section of
+`settings.json`, which the Settings page edits. Only the scheduled
 path transcribes a whole catch-up; in chat, only a named show does. The
 scheduled podcast path ran end to end for the
 first time on 2026-09-05, transcribing two episodes with local Whisper.
@@ -582,15 +583,11 @@ That is why the run had nothing to work with.
 - [ ] **Configure ORIS from the web site.** Added 2026-12-22. Ryan wants
   everything ORIS configures itself to be changeable from the site. Settings
   owned by the MCP servers and oMLX stay with them. The login came first
-  (ADR 003), then the Settings page and one settings file (ADR 004), both on
-  2026-12-26. Two pieces remain, in order, each with its own design and
+  (ADR 003), then the Settings page, one settings file and the schedule editor
+  (ADR 004), all on 2026-12-26. One piece remains, with its own design and
   approval:
 
-  1. **A schedule editor.** Add, change, turn on or off, and delete jobs. The
-     jobs move from `~/.oris/schedules.toml` into a section of
-     `~/.oris/settings.json` as part of this, as ADR 004 says. Saving then
-     uses the Settings page's Restart button.
-  2. **A system prompt editor.** Not yet designed. Open questions include
+  - **A system prompt editor.** Not yet designed. Open questions include
      where edited prompts live, so a `git pull` does not overwrite them, and
      how to get back to the shipped prompt.
 - [ ] **Read a summary aloud.** Ryan wants to listen to podcast catch-ups and
@@ -602,7 +599,7 @@ That is why the run had nothing to work with.
   what a link or a bullet sounds like. Worth noting the pipeline already has the
   hard half -- the text is written and stored.
 - [ ] **A daily Community Research summary over a list of terms.** Ryan supplies
-  the terms; each gets summarised every day. `schedules.toml` takes
+  the terms; each gets summarised every day. The schedule takes
   `web_research` and `podcast_catch_up` today, so this needs
   `community_research` as a third task type, plus somewhere for the term list to
   live. Two things to decide: whether each term gets its own summary or they are
@@ -948,8 +945,8 @@ treated as accepted precedent.
 - Scheduled reports and run history still resolve relatively, against whatever
   directory the process started in — `artifacts/scheduled/<job-id>/`, pinned to
   the checkout only because the LaunchAgent sets a working directory. This is
-  the same class of problem the `~/.oris` move fixed everywhere else. The
-  schedule file and `logs/` are deliberately project-owned and should stay; the
+  the same class of problem the `~/.oris` move fixed everywhere else.
+  `logs/` is deliberately project-owned and should stay; the
   reports are data and probably should not. Moving them means moving existing
   files, so it needs an explicit decision.
 - Which front end is primary. Waiting on real use, not on analysis.
@@ -1029,8 +1026,8 @@ unattended on the mini since September, and the failure it showed was fixed on
 The Mac mini service work is finished: oMLX updates through its own updater,
 and the service account restarts services without a password.
 
-The web site has a login (ADR 003) and a Settings page (ADR 004). Next is the
-schedule editor under "Configure ORIS from the web site", which needs its own
-design first.
+The web site has a login (ADR 003) and a Settings page that also edits the
+scheduled jobs (ADR 004). Next under "Configure ORIS from the web site" is the
+system prompt editor, which needs its own design first.
 
 Dynamic MCP exploration remains unapproved.

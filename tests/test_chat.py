@@ -572,7 +572,7 @@ def test_threat_intel_reports_clearly_when_threatsyft_is_not_configured() -> Non
 
     assert failed["request_succeeded"] is False
     assert "Threat Intel failed" in failed["request_error"]
-    assert "THREATSYFT_ROOT" in failed["request_error"]
+    assert "in Settings" in failed["request_error"]
     assert failed["messages"] == []
 
     succeeded = graph.invoke(

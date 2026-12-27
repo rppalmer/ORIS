@@ -29,17 +29,14 @@ def test_threat_intel_completes_one_local_reference_request() -> None:
 
     async def run_graph() -> dict[str, object]:
         settings = load_settings()
-        if (
-            settings.threatsyft_python_executable is None
-            or settings.threatsyft_root is None
-        ):
+        if settings.threatsyft_executable is None or settings.threatsyft_root is None:
             pytest.fail(
-                "THREATSYFT_PYTHON_EXECUTABLE and THREATSYFT_ROOT are required "
+                "ThreatSyft must be on, with a Python path and project folder, "
                 "for this live contract"
             )
 
         tools = await load_threat_intel_tools(
-            settings.threatsyft_python_executable,
+            settings.threatsyft_executable,
             settings.threatsyft_root,
         )
         assert tuple(tool.name for tool in tools) == THREAT_INTEL_TOOL_NAMES

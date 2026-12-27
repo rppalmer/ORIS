@@ -183,7 +183,8 @@ class NetSyphonWebSearch:
         """Discover the allowlisted tools once per provider instance."""
         if self.python_executable is None:
             raise SearchProviderError(
-                "NET_SYPHON_PYTHON_EXECUTABLE is required for Web Research"
+                "Net-Syphon is turned off, or has no Python path, in Settings, "
+                "so Web Research cannot run"
             )
         if self._tools is None:
             self._tools = await load_web_research_tools(self.python_executable)

@@ -19,12 +19,10 @@ RUN_LIVE_TEST = os.getenv("ORIS_RUN_LIVE_NET_RAZOR_TESTS") == "1"
 def test_net_razor_exposes_community_research_contract() -> None:
     """The configured stdio server exposes the one approved research tool."""
     settings = load_settings()
-    if settings.net_razor_python_executable is None:
-        pytest.fail("NET_RAZOR_PYTHON_EXECUTABLE is required for this live contract")
+    if settings.net_razor_executable is None:
+        pytest.fail("Net-Razor must be on, with a Python path, for this live contract")
 
-    tools = asyncio.run(
-        load_community_research_tools(settings.net_razor_python_executable)
-    )
+    tools = asyncio.run(load_community_research_tools(settings.net_razor_executable))
 
     assert [tool.name for tool in tools] == ["net_razor_research"]
     input_schema = tools[0].args_schema

@@ -517,8 +517,8 @@ def create_oris_graph(
     ) -> dict[str, list[AIMessage]]:
         if threat_intel_graph is None:
             raise ValueError(
-                "Threat Intel is not configured; set THREATSYFT_PYTHON_EXECUTABLE "
-                "and THREATSYFT_ROOT"
+                "ThreatSyft is turned off, or has no Python path or project folder, "
+                "in Settings, so Threat Intel cannot run"
             )
         # The only node that needs to know which conversation it is serving:
         # the evidence it stores outlives the turn, and deleting the

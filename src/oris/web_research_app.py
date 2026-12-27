@@ -46,7 +46,7 @@ if settings.local_tracing_enabled:
         verbose=False,
     )
 
-search = NetSyphonWebSearch(settings.net_syphon_python_executable)
+search = NetSyphonWebSearch(settings.net_syphon_executable)
 model = create_chat_model(settings)
 
 web_research_graph = create_web_research_graph(search, model)
@@ -61,10 +61,11 @@ local_knowledge_graph = create_local_knowledge_graph(knowledge_repository, model
 
 async def build_community_research_graph() -> CompiledStateGraph:
     """Load the approved MCP tool and compile Community Research."""
-    python_executable = settings.net_razor_python_executable
+    python_executable = settings.net_razor_executable
     if python_executable is None:
         raise ValueError(
-            "NET_RAZOR_PYTHON_EXECUTABLE is required for Community Research"
+            "Net-Razor is turned off, or has no Python path, in Settings, "
+            "so Community Research cannot run"
         )
     tools = await load_community_research_tools(python_executable)
     return create_community_research_graph(tools[0], model)
@@ -72,9 +73,9 @@ async def build_community_research_graph() -> CompiledStateGraph:
 
 def _net_razor_executable() -> Path:
     """The configured Net-Razor interpreter, or a clear reason it is unusable."""
-    python_executable = settings.net_razor_python_executable
+    python_executable = settings.net_razor_executable
     if python_executable is None:
-        raise ValueError("NET_RAZOR_PYTHON_EXECUTABLE is required for Net-Razor")
+        raise ValueError("Net-Razor is turned off, or has no Python path, in Settings")
     return python_executable
 
 
@@ -122,12 +123,12 @@ async def build_podcast_catch_up_graph() -> CompiledStateGraph:
 
 async def _threatsyft_tools(names: tuple[str, ...]) -> tuple[BaseTool, ...]:
     """Load the named ThreatSyft tools, or say why they cannot be loaded."""
-    python_executable = settings.threatsyft_python_executable
+    python_executable = settings.threatsyft_executable
     project_root = settings.threatsyft_root
     if python_executable is None or project_root is None:
         raise ValueError(
-            "THREATSYFT_PYTHON_EXECUTABLE and THREATSYFT_ROOT are required "
-            "for Threat Intel"
+            "ThreatSyft is turned off, or has no Python path or project folder, "
+            "in Settings, so Threat Intel cannot run"
         )
     return await load_threat_intel_tools(python_executable, project_root, names)
 

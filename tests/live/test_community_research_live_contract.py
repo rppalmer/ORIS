@@ -32,14 +32,12 @@ def test_community_research_completes_one_bounded_live_request() -> None:
 
     async def run_graph() -> tuple[Settings, dict[str, object], dict[str, object]]:
         settings = load_settings()
-        if settings.net_razor_python_executable is None:
+        if settings.net_razor_executable is None:
             pytest.fail(
-                "NET_RAZOR_PYTHON_EXECUTABLE is required for this live contract"
+                "Net-Razor must be on, with a Python path, for this live contract"
             )
 
-        tools = await load_community_research_tools(
-            settings.net_razor_python_executable
-        )
+        tools = await load_community_research_tools(settings.net_razor_executable)
         graph = create_community_research_graph(
             tools[0],
             create_chat_model(settings),

@@ -8,6 +8,32 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-27 — A daily Community Research job over a list of terms
+
+A third kind of scheduled job, `community_research`, takes a list of terms and
+writes one report with a section per term. Each term is its own Community
+Research run, because one busy subject crowds the others out of a shared call,
+which is what the podcast work found.
+
+Each item is reported once per term. The search still looks back 7 days,
+because a 1-day window starved Hacker News on niche topics when it was tried in
+August. So without a memory, a daily run would show each item for up to a
+week. Repeats were rejected, and so was a 1-day window. ORIS now records each
+reported item, as the term plus the item's link, in the same store that
+remembers podcast episodes. Items already recorded are dropped before any
+model call, so on later runs only new items cost anything. Every returned item
+is recorded, relevant or not, so off-topic posts are not re-judged daily. The
+record is written last, after the report and the archive row, so a crash
+brings items back rather than hiding them.
+
+A term with nothing new says so, naming how many items were already reported.
+A term that fails gets a section saying why, and the other terms still run.
+Its items are not recorded, so they return next time. The run fails only when
+every term did. `/community` in chat is unchanged and remembers nothing.
+
+Not yet measured: how long a later run takes once most items are remembered.
+The first run costs about 6 minutes per term, as `/community` does.
+
 ## 2026-12-27 — Reading summaries aloud was dropped
 
 The plan held an item for turning podcast catch-ups and reports into audio.

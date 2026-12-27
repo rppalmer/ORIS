@@ -290,8 +290,9 @@ automatically inserted into a new session's context.
 
 Recurring jobs are the `schedule` section of `~/.oris/settings.json`. Edit
 them in the Scheduled jobs box on the Settings page, or in the file. A new
-installation has none. `settings.example.json` has two to start from: a weekday
-Web Research job and an overnight Podcast Catch-up job.
+installation has none. `settings.example.json` has three to start from: a
+weekday Web Research job, an overnight Podcast Catch-up job, and a daily
+Community Research job that starts switched off.
 
 ```json
 "schedule": {
@@ -325,6 +326,13 @@ switch, a `cron` time in standard five-field cron format, and a `task`:
   `search_category` (such as `news`).
 - `podcast_catch_up` takes `days`, how far back to look, and `max_episodes`,
   the most episodes one run handles. The feed list stays in Net-Razor.
+- `community_research` takes `terms`, a list of subjects. Each term gets its
+  own section, researched on X, Hacker News and arXiv over the past 7 days,
+  the same as `/community`. Each item is reported once per term: a run leaves
+  out anything an earlier run already reported, before the model reads it, and
+  a section with nothing new says so. A term that fails says so in its section
+  while the others still run, and its items come back next time. The first run
+  takes about 6 minutes per term; later runs only read what is new.
 
 A job is checked when it is saved, cron included, and a wrong one is named and
 not saved. The scheduler reads the jobs when it starts, so restart it after a

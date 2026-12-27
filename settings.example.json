@@ -38,6 +38,16 @@
         "task": "podcast_catch_up",
         "days": 3,
         "max_episodes": 8
+      },
+      {
+        "id": "daily-community",
+        "enabled": false,
+        "cron": "0 1 * * *",
+        "task": "community_research",
+        "terms": [
+          "LangGraph",
+          "MCP servers"
+        ]
       }
     ]
   }

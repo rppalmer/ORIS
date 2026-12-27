@@ -7,7 +7,9 @@ from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from test_community_research import make_dependencies
 
+from oris.community_research import create_community_research_graph, reported_item_id
 from oris.knowledge import KnowledgeRepository
 from oris.read_state import ProcessedItemStore
 from oris.scheduled_runs import (
@@ -17,6 +19,7 @@ from oris.scheduled_runs import (
     run_scheduled_job_async,
 )
 from oris.schedules import (
+    CommunityResearchScheduledJob,
     PodcastCatchUpScheduledJob,
     WebResearchScheduledJob,
 )
@@ -422,3 +425,67 @@ def test_a_cancelled_run_records_itself_as_cancelled(tmp_path: Path) -> None:
     # The half-written report goes: one left behind is indistinguishable from
     # the report of a run that finished.
     assert not list(directory.glob("*.md"))
+
+
+def _community_run(
+    tmp_path: Path, tool: Mock, model: Mock, terms: tuple[str, ...]
+) -> ScheduledRunRecordBase:
+    read_state = make_read_state(tmp_path)
+    graph = create_community_research_graph(tool, model, read_state)
+    return run_to_completion(
+        CommunityResearchScheduledJob(
+            id="daily-community",
+            enabled=True,
+            cron="0 2 * * *",
+            task="community_research",
+            terms=terms,
+        ),
+        Mock(),
+        KnowledgeRepository(tmp_path / "knowledge.sqlite"),
+        read_state,
+        current_date=TEST_CURRENT_DATE,
+        artifact_root=tmp_path / "scheduled",
+        build_community_research=AsyncMock(return_value=graph),
+    )
+
+
+def test_a_reported_item_is_left_out_of_the_next_run(tmp_path) -> None:
+    """Each item is reported once per term, and costs no model call after that."""
+    tool, model, structured_model = make_dependencies()
+
+    first = _community_run(tmp_path, tool, model, ("LangGraph",))
+    second = _community_run(tmp_path, tool, model, ("LangGraph",))
+
+    root = tmp_path / "scheduled"
+    assert (
+        "The community discussed LangGraph." in (root / first.report_path).read_text()
+    )
+    later = (root / second.report_path).read_text()
+    assert "The community discussed LangGraph." not in later
+    assert "Nothing new. Returned 1 item already reported" in later
+    structured_model.ainvoke.assert_awaited_once()
+
+
+def test_a_failed_term_keeps_its_items_for_the_next_run(tmp_path) -> None:
+    """The other terms still run, and only their items are remembered."""
+    tool, model, _ = make_dependencies()
+    answer = tool.ainvoke.return_value
+
+    async def research(call: dict) -> object:
+        if call["args"]["topic"] == "Broken":
+            raise RuntimeError("Net-Razor is down")
+        return answer
+
+    tool.ainvoke = AsyncMock(side_effect=research)
+
+    record = _community_run(tmp_path, tool, model, ("LangGraph", "Broken"))
+
+    report = (tmp_path / "scheduled" / record.report_path).read_text()
+    assert record.status == "succeeded"
+    assert "## Broken\n\nThis term failed: RuntimeError: Net-Razor is down" in report
+    read_state = make_read_state(tmp_path)
+    url = "https://news.ycombinator.com/item?id=123"
+    assert read_state.unread(
+        "community",
+        [reported_item_id("LangGraph", url), reported_item_id("Broken", url)],
+    ) == (reported_item_id("Broken", url),)

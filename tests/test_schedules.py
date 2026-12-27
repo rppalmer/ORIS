@@ -31,7 +31,11 @@ def test_example_settings_hold_a_valid_schedule() -> None:
     config = ScheduleConfig.model_validate(json.loads(example.read_text())["schedule"])
 
     assert config.timezone == "America/Detroit"
-    assert [job.task for job in config.jobs] == ["web_research", "podcast_catch_up"]
+    assert [job.task for job in config.jobs] == [
+        "web_research",
+        "podcast_catch_up",
+        "community_research",
+    ]
 
 
 def test_a_web_research_job_is_read_into_immutable_settings() -> None:
@@ -65,6 +69,22 @@ def test_a_podcast_job_states_its_own_run_budget() -> None:
     )
 
     assert config.jobs[0].max_episodes == 5
+
+
+def test_a_community_job_needs_at_least_one_term() -> None:
+    """A term list is the job; an empty one would run and report nothing."""
+    job = {
+        "id": "daily",
+        "enabled": True,
+        "cron": "0 2 * * *",
+        "task": "community_research",
+    }
+
+    config = ScheduleConfig.model_validate({"jobs": [job | {"terms": ["LangGraph"]}]})
+
+    assert config.jobs[0].terms == ("LangGraph",)
+    with pytest.raises(ValidationError, match="at least 1"):
+        ScheduleConfig.model_validate({"jobs": [job | {"terms": []}]})
 
 
 def test_schedule_rejects_duplicate_job_ids() -> None:

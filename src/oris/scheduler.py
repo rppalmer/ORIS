@@ -87,6 +87,7 @@ def main() -> None:
     timezone = ZoneInfo(config.timezone)
 
     from oris.web_research_app import (
+        build_community_research_graph,
         build_podcast_catch_up_preparation,
         knowledge_repository,
         read_state_store,
@@ -101,6 +102,7 @@ def main() -> None:
             read_state_store,
             current_date=datetime.now(timezone).date(),
             build_podcast_catch_up=build_podcast_catch_up_preparation,
+            build_community_research=build_community_research_graph,
         )
         logger.info("Scheduled run succeeded: %s", record.report_path)
 

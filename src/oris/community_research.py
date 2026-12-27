@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from oris.net_razor import COMMUNITY_RESEARCH_TOOL_NAMES, call_net_razor_tool
 from oris.prompts import system_prompt, with_current_date
+from oris.read_state import ProcessedItemStore
 from oris.search import NonEmptyText
 
 ITEM_TOKEN_BUDGET = 512
@@ -121,12 +122,18 @@ class ItemFindings(BaseModel):
 
 
 class CommunityResearchInput(TypedDict):
-    """Public input accepted by the Community Research graph."""
+    """Public input accepted by the Community Research graph.
+
+    `new_items_only` is for the scheduled job: it leaves out items already
+    reported for this topic, and returns the ones it kept as `new_item_ids`
+    for the caller to record once its report is safely written.
+    """
 
     topic: str
     days: NotRequired[int]
     sources: NotRequired[list[Literal["x", "hn", "arxiv"]]]
     max_results_per_source: NotRequired[int]
+    new_items_only: NotRequired[bool]
 
 
 class CommunityResearchOutput(TypedDict):
@@ -135,6 +142,7 @@ class CommunityResearchOutput(TypedDict):
     answer: str
     cited_urls: list[str]
     research_result: dict[str, Any]
+    new_item_ids: NotRequired[list[str]]
 
 
 class CommunityResearchState(TypedDict):
@@ -144,7 +152,10 @@ class CommunityResearchState(TypedDict):
     days: NotRequired[int]
     sources: NotRequired[list[Literal["x", "hn", "arxiv"]]]
     max_results_per_source: NotRequired[int]
+    new_items_only: NotRequired[bool]
     research_result: NotRequired[dict[str, Any]]
+    already_reported: NotRequired[dict[str, int]]
+    new_item_ids: NotRequired[list[str]]
     answer: NotRequired[str]
     cited_urls: NotRequired[list[str]]
 
@@ -192,9 +203,15 @@ def _reported_errors(report: object) -> list[str]:
     return messages
 
 
+def reported_item_id(topic: str, url: str) -> str:
+    """How an item is remembered: per topic, so one post can serve two terms."""
+    return f"{topic}\n{url}"
+
+
 def create_community_research_graph(
     research_tool: BaseTool,
     model: BaseChatModel,
+    read_state: ProcessedItemStore | None = None,
 ) -> CompiledStateGraph:
     """Compile a fixed workflow around the one approved Net-Razor tool."""
     expected_tool_name = COMMUNITY_RESEARCH_TOOL_NAMES[0]
@@ -238,7 +255,39 @@ def create_community_research_graph(
                 "max_results_per_source": state["max_results_per_source"],
             },
         )
-        return {"research_result": structured_content}
+        if not state.get("new_items_only"):
+            return {"research_result": structured_content}
+        if read_state is None:
+            raise ValueError("Leaving out reported items needs the read-state store")
+        # Dropped before any model call, so an item already reported costs
+        # nothing on later runs. An item with no URL cannot be remembered and
+        # is always kept.
+        grouped = structured_content.get("results", {})
+        kept: dict[str, list] = {}
+        already_reported: dict[str, int] = {}
+        new_item_ids: list[str] = []
+        for source, items in grouped.items():
+            item_ids = [
+                reported_item_id(state["topic"], url)
+                if isinstance(item, dict) and (url := item.get("canonical_url"))
+                else None
+                for item in items
+            ]
+            unread = set(
+                read_state.unread("community", [i for i in item_ids if i is not None])
+            )
+            kept[source] = []
+            for item, item_id in zip(items, item_ids, strict=True):
+                if item_id is None or item_id in unread:
+                    kept[source].append(item)
+                if item_id in unread:
+                    new_item_ids.append(item_id)
+            already_reported[source] = len(items) - len(kept[source])
+        return {
+            "research_result": {**structured_content, "results": kept},
+            "already_reported": already_reported,
+            "new_item_ids": new_item_ids,
+        }
 
     async def synthesize_answer(
         state: CommunityResearchState,
@@ -321,7 +370,14 @@ def create_community_research_graph(
             # it leaves no way to tell which link supports which claim, so a
             # reader cannot check one without opening all of them.
             listed = False
-            if not entries:
+            reported_before = state.get("already_reported", {}).get(source, 0)
+            if not entries and reported_before:
+                noun = "item" if reported_before == 1 else "items"
+                summary = (
+                    f"Nothing new. Returned {reported_before} {noun} "
+                    "already reported in an earlier run."
+                )
+            elif not entries:
                 summary = "Queried, and returned nothing."
             elif not any(findings.bears_on_topic for _, findings in entries):
                 # Every item was judged off topic, which is an answer rather
@@ -362,6 +418,13 @@ def create_community_research_graph(
                         f"{summary}\n\n{skipped} further {said} returned "
                         "and did not discuss the topic."
                     )
+            if entries and reported_before:
+                said = "item was" if reported_before == 1 else "items were"
+                separator = "\n\n" if listed else " "
+                summary = (
+                    f"{summary}{separator}{reported_before} more {said} "
+                    "already reported in an earlier run."
+                )
             errors = _reported_errors(reported.get(source))
             if errors:
                 # A sentence continues a sentence; a list has to be closed off

@@ -71,7 +71,7 @@ async def build_community_research_graph() -> CompiledStateGraph:
             "so Community Research cannot run"
         )
     tools = await load_community_research_tools(python_executable)
-    return create_community_research_graph(tools[0], model)
+    return create_community_research_graph(tools[0], model, read_state_store)
 
 
 def _net_razor_executable() -> Path:

@@ -18,9 +18,10 @@ from oris.podcast_catch_up import (
     PreparedPodcastCatchUpOutput,
     record_podcast_reads,
 )
-from oris.read_state import ProcessedItemStore
+from oris.read_state import ProcessedItem, ProcessedItemStore
 from oris.scheduled_run_history import DEFAULT_ROOT
 from oris.schedules import (
+    CommunityResearchScheduledJob,
     ConfiguredScheduledJob,
     JobId,
     PodcastCatchUpScheduledJob,
@@ -62,7 +63,15 @@ class PodcastCatchUpScheduledRunRecord(ScheduledRunRecordBase):
     max_episodes: int
 
 
+class CommunityResearchScheduledRunRecord(ScheduledRunRecordBase):
+    """Durable history for one scheduled Community Research attempt."""
+
+    task: Literal["community_research"]
+    terms: tuple[str, ...]
+
+
 PodcastCatchUpBuilder = Callable[[], Awaitable[CompiledStateGraph]]
+CommunityResearchBuilder = Callable[[], Awaitable[CompiledStateGraph]]
 
 
 def _write_text_atomically(path: Path, content: str) -> None:
@@ -223,6 +232,7 @@ async def run_scheduled_job_async(
     current_date: date,
     artifact_root: Path = DEFAULT_ROOT,
     build_podcast_catch_up: PodcastCatchUpBuilder | None = None,
+    build_community_research: CommunityResearchBuilder | None = None,
 ) -> ScheduledRunRecordBase:
     """Run one configured job through its fixed specialist path.
 
@@ -240,6 +250,16 @@ async def run_scheduled_job_async(
             current_date=current_date,
             artifact_root=artifact_root,
         )
+    if isinstance(job, CommunityResearchScheduledJob):
+        if build_community_research is None:
+            raise ValueError("Community Research dependencies are not configured")
+        return await run_scheduled_community_research_job(
+            job,
+            build_community_research,
+            knowledge_repository,
+            read_state,
+            artifact_root=artifact_root,
+        )
     if build_podcast_catch_up is None:
         raise ValueError("Podcast Catch-up dependencies are not configured")
     return await run_scheduled_podcast_catch_up_job(
@@ -249,6 +269,108 @@ async def run_scheduled_job_async(
         read_state,
         artifact_root=artifact_root,
     )
+
+
+async def run_scheduled_community_research_job(
+    job: CommunityResearchScheduledJob,
+    build_community_research: CommunityResearchBuilder,
+    knowledge_repository: KnowledgeRepository,
+    read_state: ProcessedItemStore,
+    *,
+    artifact_root: Path = DEFAULT_ROOT,
+) -> CommunityResearchScheduledRunRecord:
+    """Research each term, keep one report, then remember what it reported.
+
+    A term that fails gets a section saying so and the other terms still run.
+    Its items are not remembered, so they come back next time. The run fails
+    only when every term did.
+    """
+    if not job.enabled:
+        raise ValueError(f"Scheduled job is disabled: {job.id}")
+
+    run_id = uuid4()
+    started_at = datetime.now(UTC)
+    run_stem = f"{started_at:%Y%m%dT%H%M%SZ}-{run_id}"
+    job_directory = artifact_root / job.id
+    record_path = job_directory / f"{run_stem}.json"
+    report_path = job_directory / f"{run_stem}.md"
+    relative_report_path = Path(job.id) / report_path.name
+
+    record = CommunityResearchScheduledRunRecord(
+        job_id=job.id,
+        run_id=run_id,
+        task=job.task,
+        terms=job.terms,
+        started_at=started_at,
+        status="running",
+    )
+    _write_run_record(record_path, record)
+
+    try:
+        graph = await build_community_research()
+        sections: list[str] = []
+        new_item_ids: list[str] = []
+        failures: list[str] = []
+        for term in job.terms:
+            try:
+                result = await graph.ainvoke({"topic": term, "new_items_only": True})
+            except Exception as error:  # noqa: BLE001 -- reported in its section
+                failures.append(f"{term}: {type(error).__name__}: {error}")
+                sections.append(
+                    f"## {term}\n\nThis term failed: {type(error).__name__}: "
+                    f"{error}. Its items will be looked at again next run."
+                )
+                continue
+            sections.append(f"## {term}\n\n{result['answer']}")
+            new_item_ids.extend(result.get("new_item_ids", []))
+        if len(failures) == len(job.terms):
+            raise RuntimeError("; ".join(failures))
+
+        report = (
+            f"# Scheduled community research: {job.id}\n\n"
+            f"- Run ID: `{run_id}`\n"
+            f"- Terms: {', '.join(job.terms)}\n\n" + "\n\n".join(sections) + "\n"
+        )
+        _write_text_atomically(report_path, report)
+        knowledge_repository.add(
+            KnowledgeDocument(
+                document_id=str(run_id),
+                source_type="scheduled_run",
+                source_ref=str(relative_report_path),
+                created_at=datetime.now(UTC),
+                title=f"Scheduled community research: {job.id}",
+                content=report,
+            )
+        )
+        # Last, after the report and the archive row have landed, so a crash
+        # brings items back rather than hiding them unreported.
+        read_state.record(
+            ProcessedItem(source="community", item_id=item_id)
+            for item_id in new_item_ids
+        )
+    except Exception as error:
+        report_path.unlink(missing_ok=True)
+        _write_run_record(
+            record_path,
+            record.model_copy(
+                update={
+                    "finished_at": datetime.now(UTC),
+                    "status": "failed",
+                    "error": f"{type(error).__name__}: {error}",
+                }
+            ),
+        )
+        raise
+
+    succeeded_record = record.model_copy(
+        update={
+            "finished_at": datetime.now(UTC),
+            "status": "succeeded",
+            "report_path": str(relative_report_path),
+        }
+    )
+    _write_run_record(record_path, succeeded_record)
+    return succeeded_record
 
 
 class UnknownScheduledJob(LookupError):
@@ -283,6 +405,7 @@ async def run_job_by_id_async(
     job = _resolve_job(job_id, schedule)
 
     from oris.web_research_app import (
+        build_community_research_graph,
         build_podcast_catch_up_preparation,
         knowledge_repository,
         read_state_store,
@@ -296,6 +419,7 @@ async def run_job_by_id_async(
         read_state_store,
         current_date=datetime.now(ZoneInfo(schedule.timezone)).date(),
         build_podcast_catch_up=build_podcast_catch_up_preparation,
+        build_community_research=build_community_research_graph,
     )
 
 

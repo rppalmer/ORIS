@@ -73,8 +73,22 @@ class PodcastCatchUpScheduledJob(ScheduledJob):
     max_episodes: int
 
 
+class CommunityResearchScheduledJob(ScheduledJob):
+    """One scheduled Community Research job over a list of terms.
+
+    Each term is researched on its own and gets its own section, because one
+    busy subject crowds the rest out of a shared call. Each item is reported
+    once per term: a run leaves out what an earlier run already reported.
+    """
+
+    task: Literal["community_research"]
+    terms: tuple[Prompt, ...] = Field(min_length=1)
+
+
 ConfiguredScheduledJob = Annotated[
-    WebResearchScheduledJob | PodcastCatchUpScheduledJob,
+    WebResearchScheduledJob
+    | PodcastCatchUpScheduledJob
+    | CommunityResearchScheduledJob,
     Field(discriminator="task"),
 ]
 

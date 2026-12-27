@@ -23,8 +23,9 @@ from pydantic import BaseModel, ConfigDict
 
 from oris.config import NonEmptyString
 
-ItemSource = Literal["podcast"]
-"""What kind of thing was read. Only podcasts today; blog posts are foreseen."""
+ItemSource = Literal["podcast", "community"]
+"""What kind of thing was read: a podcast episode, or a Community Research item
+already reported for one scheduled term."""
 
 CREATE_PROCESSED_ITEMS = """
     CREATE TABLE IF NOT EXISTS processed_items(

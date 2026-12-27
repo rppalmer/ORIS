@@ -8,6 +8,12 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-27 — Reading summaries aloud was dropped
+
+The plan held an item for turning podcast catch-ups and reports into audio.
+Ryan decided he does not want it, so it was removed before any design work.
+Nothing was built.
+
 ## 2026-12-26 — System prompts are edited on the web site
 
 This finishes "Configure ORIS from the web site". A new Prompts page shows all

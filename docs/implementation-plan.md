@@ -580,14 +580,6 @@ That is why the run had nothing to work with.
   read-only plus a manual trigger, which is what the missed-run diagnosis
   actually needed. Do this after the podcast items above: scheduling a job that
   has never successfully run would be scheduling a guess.
-- [ ] **Read a summary aloud.** Ryan wants to listen to podcast catch-ups and
-  reports rather than read them. Open before anything is built: whether this is
-  one audio file per run or one per episode; whether it is generated every time
-  or on request; and which engine. macOS `say` is already on the machine and
-  free, an MLX speech model would sound better and costs GPU time that Whisper
-  is already competing for. The reports are Markdown, so something has to decide
-  what a link or a bullet sounds like. Worth noting the pipeline already has the
-  hard half -- the text is written and stored.
 - [ ] **A daily Community Research summary over a list of terms.** Ryan supplies
   the terms; each gets summarised every day. The schedule takes
   `web_research` and `podcast_catch_up` today, so this needs

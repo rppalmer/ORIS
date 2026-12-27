@@ -289,7 +289,7 @@ automatically inserted into a new session's context.
 ## Scheduled jobs
 
 Recurring jobs are the `schedule` section of `~/.oris/settings.json`. Edit
-them in the Scheduled jobs box on the Settings page, or in the file. A new
+them on the web site's Schedules page, or in the file. A new
 installation has none. `settings.example.json` has three to start from: a
 weekday Web Research job, an overnight Podcast Catch-up job, and a daily
 Community Research job that starts switched off.
@@ -672,13 +672,23 @@ from `artifacts/scheduled` in the folder the site was started in, so start
 
 **Settings** shows and changes `~/.oris/settings.json`: the model and its
 server, the API key, tracing, how long Threat Intel reports are kept, each
-MCP server, with a switch to turn it off, and the scheduled jobs. The API key is never shown, only
+MCP server, with a switch to turn it off. The API key is never shown, only
 replaced. The model is picked from the models the server reports. A change is
 checked before it is saved, and a wrong one is named and not saved. Storage
 paths are shown but can only be changed in the file, because a wrong one can
 stop the site that would fix it. Saved changes take effect after **Restart
 now**, which restarts the scheduler and then the site; a restart stops any
 scheduled job that is running, so pick the moment.
+
+**Schedules** changes the scheduled jobs. The time zone is at the top, and the
+jobs are on two tabs: **Research jobs**, for Web Research and Community
+Research, and **Podcast jobs**. Each job is its own section with its ID, an
+on/off switch, a cron box that shows the next three run times as you type, and
+the fields its kind needs: a prompt, a list of terms, or the days and episode
+limit. An ID is fixed once saved, because run history is filed under it; to
+rename a job, delete it and add it again. Deleting a job keeps its past
+reports. A problem is named beside the field it belongs to and nothing is
+saved. Saved jobs run after **Restart now** on the Settings page.
 
 **Prompts** shows the 13 system prompts ORIS gives the model, and changes them.
 The shipped prompts are the defaults. An edited one is stored in the `prompts`

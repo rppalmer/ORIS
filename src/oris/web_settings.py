@@ -1,12 +1,14 @@
-"""The Settings and Prompts pages: read, check and save `~/.oris/settings.json`.
+"""The Settings, Schedules and Prompts pages: read, check and save `settings.json`.
 
 See ADR 004 and ADR 005. Saving changes the file only. ORIS reads its settings when each service starts,
 so the page says when a restart is needed and offers one.
 """
 
 from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfoNotFoundError
 
 import httpx
 from pydantic import ValidationError
@@ -17,9 +19,11 @@ from starlette.routing import Route
 
 from oris.config import Settings, load_settings, save_settings
 from oris.prompts import PROMPTS, shipped_prompt
+from oris.schedules import next_run_time
 
 SETTINGS_PAGE = Path(__file__).with_name("web_settings.html")
 PROMPTS_PAGE = Path(__file__).with_name("web_prompts.html")
+SCHEDULES_PAGE = Path(__file__).with_name("web_schedules.html")
 
 EDITABLE = frozenset(
     {
@@ -146,6 +150,29 @@ def settings_routes(
             )
         return JSONResponse({"models": names})
 
+    def schedules_page(_request: Request) -> FileResponse:
+        return FileResponse(SCHEDULES_PAGE, media_type="text/html")
+
+    def next_runs(request: Request) -> JSONResponse:
+        """The next three times a cron fires, or why it cannot be read."""
+        cron = request.query_params.get("cron", "")
+        timezone = request.query_params.get("timezone", "")
+        try:
+            after = datetime.now().astimezone()
+            runs = []
+            for _ in range(3):
+                after = next_run_time(cron, timezone, after=after)
+                runs.append(after.isoformat())
+                after += timedelta(seconds=1)
+        except (ValueError, ZoneInfoNotFoundError) as error:
+            problem = (
+                f"Unknown timezone: {timezone}"
+                if isinstance(error, ZoneInfoNotFoundError)
+                else str(error)
+            )
+            return JSONResponse({"error": problem}, status_code=400)
+        return JSONResponse({"runs": runs})
+
     def prompts_page(_request: Request) -> FileResponse:
         return FileResponse(PROMPTS_PAGE, media_type="text/html")
 
@@ -209,6 +236,8 @@ def settings_routes(
         Route("/api/settings", save, methods=["POST"]),
         Route("/api/settings/models", models),
         Route("/api/settings/restart", restart, methods=["POST"]),
+        Route("/schedules", schedules_page),
+        Route("/api/schedules/next-runs", next_runs),
         Route("/prompts", prompts_page),
         Route("/api/prompts", read_prompts),
         Route("/api/prompts", save_prompts, methods=["POST"]),

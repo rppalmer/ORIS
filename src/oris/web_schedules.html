@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORIS Schedules</title>
+<link rel="stylesheet" href="/web.css">
+<style>
+  main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  h1 { margin: 0 0 0.75rem; font-size: 1.35rem; }
+  .hint { margin: 0.25rem 0 0.5rem; color: var(--muted); font-size: 0.85rem; }
+  .tabs { display: flex; gap: 0.25rem; margin: 1.25rem 0 0.75rem; border-bottom: 1px solid var(--line); }
+  .tabs button { border-radius: 0.5rem 0.5rem 0 0; background: none; color: var(--muted); border: 1px solid transparent; border-bottom: none; }
+  .tabs button[aria-selected=true] { color: var(--text); border-color: var(--line); background: var(--surface); }
+  .job { margin: 0.75rem 0; padding: 0.75rem 1rem; border: 1px solid var(--line); border-radius: 0.6rem; background: var(--surface); }
+  .job h2 { display: flex; justify-content: space-between; align-items: center; margin: 0 0 0.5rem; font-size: 1rem; }
+  .job h2 .kind { color: var(--muted); font-weight: normal; font-size: 0.85rem; margin-left: 0.5rem; }
+  .field { display: grid; grid-template-columns: 11rem 1fr; gap: 0.75rem; align-items: start; margin: 0.5rem 0; }
+  .field > span:first-child { padding-top: 0.35rem; }
+  .field input[type=text], .field input[type=number], .field select, .field textarea {
+    box-sizing: border-box; width: 100%; margin: 0; padding: 0.35rem 0.5rem; font: inherit; color: var(--text);
+    background: var(--background, transparent); border: 1px solid var(--line); border-radius: 0.4rem;
+  }
+  .field textarea { min-height: 5rem; }
+  .field input.cron { font-family: ui-monospace, Menlo, monospace; }
+  .field input[type=checkbox] { justify-self: start; width: 1.1rem; height: 1.1rem; margin-top: 0.4rem; }
+  .field.invalid input, .field.invalid textarea { border-color: var(--error); }
+  .runs { margin: 0.3rem 0 0; color: var(--muted); font-size: 0.85rem; white-space: pre-line; }
+  .problem { margin: 0.3rem 0 0; color: var(--error); font-size: 0.85rem; }
+  .actions { display: flex; gap: 0.75rem; align-items: center; margin-top: 1.25rem; flex-wrap: wrap; }
+  .muted { color: var(--muted); }
+  .bad { color: var(--error); }
+  @media (max-width: 40rem) { .field { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">ORIS</div>
+  <nav></nav>
+</header>
+<main>
+  <h1>Schedules</h1>
+  <p id="message" class="muted" role="status">Loading…</p>
+  <form id="form" hidden>
+    <label class="field" data-field="timezone">
+      <span>Time zone</span>
+      <span><input type="text" id="timezone"><span class="hint">Every job's times are in this zone, such as America/Detroit.</span></span>
+    </label>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="research" aria-selected="true">Research jobs</button>
+      <button type="button" role="tab" data-tab="podcast" aria-selected="false">Podcast jobs</button>
+    </div>
+    <p id="schedule-problem" class="problem" hidden></p>
+    <section data-panel="research">
+      <div id="research"></div>
+      <div class="actions">
+        <button type="button" data-add="web_research">Add Web Research job</button>
+        <button type="button" data-add="community_research">Add Community Research job</button>
+      </div>
+    </section>
+    <section data-panel="podcast" hidden>
+      <p class="hint">A run handles up to the episode limit and stops; the next firing takes what is left.
+      Episodes are taken in turn across feeds, so a limit below the number of feeds that are publishing never
+      reaches the ones at the back. Eight episodes take about 40 minutes when every one needs transcribing,
+      and a job still running when its next firing is due skips that firing.</p>
+      <div id="podcast"></div>
+      <div class="actions">
+        <button type="button" data-add="podcast_catch_up">Add Podcast Catch-up job</button>
+      </div>
+    </section>
+    <div class="actions">
+      <button type="submit">Save</button>
+      <span id="save-status" role="status"></span>
+    </div>
+    <p class="hint">Saved jobs run after a restart. Past reports stay on the Runs page when a job is deleted.</p>
+  </form>
+</main>
+<script src="/web.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const KINDS = {
+    web_research: { label: "Web Research", tab: "research" },
+    community_research: { label: "Community Research", tab: "research" },
+    podcast_catch_up: { label: "Podcast Catch-up", tab: "podcast" },
+  };
+  const NEW_JOB = {
+    web_research: { prompt: "", date_window: "previous_day", search_category: "news" },
+    community_research: { terms: [] },
+    podcast_catch_up: { days: 3, max_episodes: 8 },
+  };
+  let jobs = [];
+
+  function input(type, value, onChange) {
+    const element = document.createElement(type === "textarea" ? "textarea" : "input");
+    if (type !== "textarea") element.type = type;
+    if (type === "checkbox") element.checked = value;
+    else element.value = value;
+    element.addEventListener("input", () => onChange(type === "checkbox" ? element.checked : element.value));
+    return element;
+  }
+
+  function field(section, name, label, control, hint) {
+    const row = document.createElement("label");
+    row.className = "field";
+    row.dataset.field = name;
+    const title = document.createElement("span");
+    title.textContent = label;
+    const cell = document.createElement("span");
+    cell.append(control);
+    if (hint) cell.append(hint);
+    row.append(title, cell);
+    section.append(row);
+    return row;
+  }
+
+  function formatRun(iso, timezone) {
+    try {
+      return new Intl.DateTimeFormat(undefined, {
+        weekday: "short", month: "short", day: "numeric", year: "numeric",
+        hour: "numeric", minute: "2-digit", timeZone: timezone, timeZoneName: "short",
+      }).format(new Date(iso));
+    } catch { return iso; }
+  }
+
+  const previews = new Map();
+  async function preview(job) {
+    const line = previews.get(job);
+    if (!line) return;
+    const timezone = $("timezone").value.trim();
+    const query = new URLSearchParams({ cron: job.cron, timezone });
+    const response = await fetch(`/api/schedules/next-runs?${query}`);
+    const body = await response.json();
+    line.className = response.ok ? "runs" : "runs bad";
+    line.textContent = response.ok
+      ? `Next runs:\n${body.runs.map((run) => formatRun(run, timezone)).join("\n")}`
+      : body.error;
+  }
+
+  let timer;
+  function previewSoon(job) {
+    clearTimeout(timer);
+    timer = setTimeout(() => (job ? preview(job) : jobs.forEach(preview)), 300);
+  }
+
+  function render() {
+    $("research").replaceChildren();
+    $("podcast").replaceChildren();
+    previews.clear();
+    jobs.forEach((job, index) => {
+      const section = document.createElement("div");
+      section.className = "job";
+      section.dataset.index = index;
+      const heading = document.createElement("h2");
+      const title = document.createElement("span");
+      title.textContent = job.id || "New job";
+      const kind = document.createElement("span");
+      kind.className = "kind";
+      kind.textContent = KINDS[job.task].label;
+      title.append(kind);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Delete";
+      remove.addEventListener("click", () => { jobs.splice(index, 1); render(); });
+      heading.append(title, remove);
+      section.append(heading);
+
+      const id = input("text", job.id, (value) => { job.id = value.trim(); });
+      if (job.saved) id.disabled = true;
+      const idHint = document.createElement("span");
+      idHint.className = "hint";
+      idHint.textContent = job.saved
+        ? "Fixed, because run history is filed under it."
+        : "Lower-case words joined by hyphens. Fixed once saved.";
+      idHint.style.display = "block";
+      field(section, "id", "ID", id, idHint);
+      field(section, "enabled", "On", input("checkbox", job.enabled, (value) => { job.enabled = value; }));
+      const cron = input("text", job.cron, (value) => { job.cron = value.trim(); previewSoon(job); });
+      cron.className = "cron";
+      const runs = document.createElement("p");
+      runs.className = "runs";
+      previews.set(job, runs);
+      field(section, "cron", "Cron schedule", cron, runs);
+
+      if (job.task === "web_research") {
+        field(section, "prompt", "Prompt", input("textarea", job.prompt, (value) => { job.prompt = value; }));
+        const category = document.createElement("select");
+        for (const [value, label] of [["news", "News"], ["general", "General"]]) {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = label;
+          option.selected = job.search_category === value;
+          category.append(option);
+        }
+        category.addEventListener("change", () => { job.search_category = category.value; });
+        field(section, "search_category", "Search", category);
+      } else if (job.task === "community_research") {
+        const terms = input("textarea", job.terms.join("\n"), (value) => {
+          job.terms = value.split("\n").map((term) => term.trim()).filter(Boolean);
+        });
+        const hint = document.createElement("span");
+        hint.className = "hint";
+        hint.style.display = "block";
+        hint.textContent = "One per line. Each is searched as written on X, Hacker News and arXiv.";
+        field(section, "terms", "Terms", terms, hint);
+      } else {
+        const number = (key) => input("number", job[key], (value) => { job[key] = value === "" ? null : Number(value); });
+        field(section, "days", "Days to look back", number("days"));
+        field(section, "max_episodes", "Most episodes per run", number("max_episodes"));
+      }
+      $(KINDS[job.task].tab).append(section);
+      preview(job);
+    });
+  }
+
+  function showTab(tab) {
+    for (const button of document.querySelectorAll("[data-tab]")) button.setAttribute("aria-selected", String(button.dataset.tab === tab));
+    for (const panel of document.querySelectorAll("[data-panel]")) panel.hidden = panel.dataset.panel !== tab;
+  }
+
+  function showProblems(problems) {
+    for (const old of document.querySelectorAll(".job .problem")) old.remove();
+    for (const row of document.querySelectorAll(".field.invalid")) row.classList.remove("invalid");
+    $("schedule-problem").hidden = true;
+    const general = [];
+    for (const { problem } of problems) {
+      // Problems arrive as "jobs → 1 → web_research → cron: message".
+      const [where, ...rest] = problem.split(": ");
+      const path = where.split(" → ");
+      const message = rest.join(": ") || problem;
+      if (path[0] === "jobs" && path.length >= 2) {
+        const section = document.querySelector(`.job[data-index="${path[1]}"]`);
+        const row = section?.querySelector(`.field[data-field="${CSS.escape(path[path.length - 1])}"]`);
+        if (section) {
+          showTab(KINDS[jobs[Number(path[1])].task].tab);
+          const text = document.createElement("p");
+          text.className = "problem";
+          text.textContent = row ? message : `${path.slice(2).join(" ")} ${message}`.trim();
+          (row ? row.lastElementChild : section).append(text);
+          row?.classList.add("invalid");
+          continue;
+        }
+      }
+      general.push(problem);
+    }
+    if (general.length) {
+      $("schedule-problem").textContent = general.join(" ");
+      $("schedule-problem").hidden = false;
+    }
+  }
+
+  async function load() {
+    const response = await fetch("/api/settings");
+    const body = await response.json();
+    if (!response.ok) { $("message").textContent = body.error; $("message").className = "bad"; return; }
+    $("timezone").value = body.values.schedule.timezone;
+    jobs = body.values.schedule.jobs.map((job) => ({ ...job, saved: true }));
+    render();
+    $("message").hidden = true;
+    $("form").hidden = false;
+  }
+
+  $("timezone").addEventListener("input", () => previewSoon());
+  for (const button of document.querySelectorAll("[data-tab]")) button.addEventListener("click", () => showTab(button.dataset.tab));
+  for (const button of document.querySelectorAll("[data-add]")) {
+    button.addEventListener("click", () => {
+      const task = button.dataset.add;
+      jobs.push({ id: "", enabled: true, cron: "0 7 * * *", task, ...structuredClone(NEW_JOB[task]) });
+      render();
+    });
+  }
+
+  $("form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    $("save-status").textContent = "Saving…";
+    $("save-status").className = "muted";
+    const schedule = {
+      timezone: $("timezone").value.trim(),
+      jobs: jobs.map(({ saved, ...job }) => job),
+    };
+    const response = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ values: { schedule } }),
+    });
+    const body = await response.json();
+    if (!response.ok) {
+      showProblems(body.errors ?? []);
+      $("save-status").textContent = body.error ?? "Not saved. Fix the fields marked in red.";
+      $("save-status").className = "bad";
+      return;
+    }
+    showProblems([]);
+    for (const job of jobs) job.saved = true;
+    render();
+    $("save-status").replaceChildren();
+    $("save-status").className = "";
+    if (body.restart_needed) {
+      const link = document.createElement("a");
+      link.href = "/settings";
+      link.textContent = "Restart now on the Settings page";
+      $("save-status").append("Saved. ", link, " to use it.");
+    } else {
+      $("save-status").textContent = "Saved.";
+    }
+  });
+
+  load();
+</script>
+</body>
+</html>

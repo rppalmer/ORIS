@@ -79,7 +79,7 @@ by both front ends. A tabbed terminal interface, `oris-tui`, was removed on
 Local Phoenix tracing, the project-owned APScheduler runtime, and scheduled run
 history are working. The scheduler can run Web Research or Podcast
 Catch-up directly from a validated job in the `schedule` section of
-`settings.json`, which the Settings page edits. Only the scheduled
+`settings.json`, which the Schedules page edits. Only the scheduled
 path transcribes a whole catch-up; in chat, only a named show does. The
 scheduled podcast path ran end to end for the
 first time on 2026-09-05, transcribing two episodes with local Whisper.

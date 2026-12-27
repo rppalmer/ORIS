@@ -32,14 +32,16 @@ A fallback that read `schedules.toml` when the section was missing was
 rejected, because it would be permanent code for a one-time move, and it would
 leave a second file that looked like it still mattered.
 
-The Settings page edits the section as JSON in one text box, with the cron
-written as standard cron. A form for each kind of job was considered, and
-deferred until the raw box proves too awkward: it needs new code for every new
-kind of job. A cron that cannot be read is refused on save, along with every
+The Settings page first edited the section as JSON in one text box. Amended
+2026-12-27: a Schedules page replaced it, with a form for each job on two tabs,
+Research jobs and Podcast jobs, and the next three run times under each cron.
+Ryan asked for it after seeing the box; the form's cost, a little page code for
+each new kind of job, turned out worth paying. It saves through the same
+Settings save, so there is one check and one write. A cron that cannot be read is refused on save, along with every
 other check the scheduler makes. Before this, a bad cron loaded fine and only
 failed when the scheduler next started.
 
-The scheduler, the Schedules page and its Run now button all use the jobs the
+The scheduler, the Runs page and its Run now button all use the jobs the
 process started with. The page used to re-read the file on every visit, which
 would show jobs the scheduler was not running.
 

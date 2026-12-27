@@ -8,6 +8,30 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-27 — Scheduled jobs get their own page
+
+The JSON text box on the Settings page lasted a day. Ryan asked for a page with
+each job as its own section, and a cron box that shows when the job will next
+run. The new Schedules page does that, on two tabs: Research jobs, for Web
+Research and Community Research, and Podcast jobs. One tab with fields per kind
+was offered; Ryan chose two, because researching the web and transcribing
+podcasts are different patterns. The text box is gone, so jobs are edited in
+one place.
+
+The page saves through the existing Settings save, so the checks and the file
+write are the ones every other setting uses, and a problem is placed beside
+the field it names. The one new endpoint works out the next three run times
+for a cron in the schedule's time zone, or says why it cannot.
+
+A job's ID is fixed once saved. Run history is filed under it, so a rename would
+leave the old reports under a name no job has. Renaming is delete and add.
+
+Community Research keeps a list of terms rather than a prompt. Web Research
+plans its own searches from a prompt, but Community Research sends what it is
+given to Net-Razor as the search itself. A prompt would need an extra model call
+per term, as chat's router makes, and would give less control over what is
+searched. Ryan kept terms.
+
 ## 2026-12-27 — A daily Community Research job over a list of terms
 
 A third kind of scheduled job, `community_research`, takes a list of terms and

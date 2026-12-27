@@ -15,6 +15,7 @@
     ["Search", "/search"],
     ["Runs", "/runs"],
     ["Troubleshooting", "/troubleshooting"],
+    ["Schedules", "/schedules"],
     ["Settings", "/settings"],
     ["Prompts", "/prompts"],
   ];

@@ -1284,6 +1284,54 @@ def test_a_wrong_setting_is_named_and_nothing_is_saved(tmp_path: Path) -> None:
     assert load_settings(tmp_path / "settings.json") == SITE_SETTINGS
 
 
+def test_the_next_runs_are_in_the_schedule_time_zone(tmp_path: Path) -> None:
+    """The cron box shows when a job will fire, or why it never will."""
+
+    async def visit(client: httpx.AsyncClient) -> list[httpx.Response]:
+        return [
+            await client.get(
+                "/api/schedules/next-runs",
+                params={"cron": cron, "timezone": "America/Detroit"},
+            )
+            for cron in ("0 3-6 * * *", "every morning")
+        ]
+
+    good, bad = _visit(tmp_path, _model("unused"), visit)
+
+    runs = [datetime.fromisoformat(run) for run in good.json()["runs"]]
+    assert len(runs) == 3
+    assert all(
+        run.utcoffset() in (timedelta(hours=-5), timedelta(hours=-4)) for run in runs
+    )
+    assert runs == sorted(runs)
+    assert bad.status_code == 400
+    assert "Wrong number of fields" in bad.json()["error"]
+
+
+def test_a_schedule_saved_from_the_page_reaches_the_file(tmp_path: Path) -> None:
+    """The Schedules page saves through the Settings save, as one section."""
+    schedule = SCHEDULE.model_dump(mode="json")
+    schedule["jobs"].append(
+        {
+            "id": "daily-community",
+            "enabled": True,
+            "cron": "0 1 * * *",
+            "task": "community_research",
+            "terms": ["LangGraph"],
+        }
+    )
+
+    async def visit(client: httpx.AsyncClient) -> int:
+        answer = await client.post(
+            "/api/settings", json={"values": {"schedule": schedule}}
+        )
+        return answer.status_code
+
+    assert _visit(tmp_path, _model("unused"), visit) == 200
+    stored = load_settings(tmp_path / "settings.json")
+    assert stored.schedule.model_dump(mode="json") == schedule
+
+
 def test_a_bad_job_is_named_by_its_place_and_nothing_is_saved(tmp_path: Path) -> None:
     """The page sends the whole schedule, so a problem has to say where it is."""
     schedule = SCHEDULE.model_dump(mode="json")

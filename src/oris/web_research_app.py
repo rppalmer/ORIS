@@ -24,6 +24,7 @@ from oris.podcast_catch_up import (
     create_podcast_catch_up_graph,
     create_podcast_catch_up_preparation_graph,
 )
+from oris.prompts import use_edited_prompts
 from oris.read_state import ProcessedItemStore
 from oris.threat_intel import create_threat_intel_graph
 from oris.threat_reports import ThreatReportStore
@@ -35,6 +36,8 @@ from oris.threatsyft import (
 from oris.web_research import create_web_research_graph
 
 settings = load_settings()
+# Every ORIS service builds its graphs here, so this is where edits take effect.
+use_edited_prompts(settings.prompts)
 if settings.local_tracing_enabled:
     from phoenix.otel import register
 

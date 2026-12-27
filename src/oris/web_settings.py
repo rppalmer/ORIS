@@ -1,6 +1,6 @@
-"""The Settings page: read, check and save `~/.oris/settings.json` (ADR 004).
+"""The Settings and Prompts pages: read, check and save `~/.oris/settings.json`.
 
-Saving changes the file only. ORIS reads its settings when each service starts,
+See ADR 004 and ADR 005. Saving changes the file only. ORIS reads its settings when each service starts,
 so the page says when a restart is needed and offers one.
 """
 
@@ -16,8 +16,10 @@ from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Route
 
 from oris.config import Settings, load_settings, save_settings
+from oris.prompts import PROMPTS, shipped_prompt
 
 SETTINGS_PAGE = Path(__file__).with_name("web_settings.html")
+PROMPTS_PAGE = Path(__file__).with_name("web_prompts.html")
 
 EDITABLE = frozenset(
     {
@@ -144,6 +146,51 @@ def settings_routes(
             )
         return JSONResponse({"models": names})
 
+    def prompts_page(_request: Request) -> FileResponse:
+        return FileResponse(PROMPTS_PAGE, media_type="text/html")
+
+    def read_prompts(_request: Request) -> JSONResponse:
+        try:
+            edited = saved().prompts
+        except (OSError, ValueError) as error:
+            return JSONResponse({"error": str(error)}, status_code=500)
+        return JSONResponse(
+            {
+                "prompts": [
+                    {
+                        "name": name,
+                        "label": label,
+                        "purpose": purpose,
+                        "decides": decides,
+                        "default": shipped_prompt(name),
+                        "text": edited.get(name, shipped_prompt(name)),
+                    }
+                    for name, (label, purpose, decides) in PROMPTS.items()
+                ]
+            }
+        )
+
+    async def save_prompts(request: Request) -> JSONResponse:
+        body: Any = await request.json()
+        prompts = body.get("prompts") if isinstance(body, dict) else None
+        try:
+            current = saved()
+        except (OSError, ValueError) as error:
+            return JSONResponse({"error": str(error)}, status_code=500)
+        try:
+            updated = Settings.model_validate(
+                {**current.model_dump(), "prompts": prompts}
+            )
+        except ValidationError as error:
+            return JSONResponse({"errors": _problems(error)}, status_code=400)
+        save_settings(updated, settings_file)
+        return JSONResponse(
+            {
+                "edited": sorted(updated.prompts),
+                "restart_needed": running is not None and updated != running,
+            }
+        )
+
     def restart(_request: Request) -> JSONResponse:
         # The scheduler first, so a failure is reported while the site is still
         # here to report it. The site restarts itself after this answer is sent.
@@ -162,4 +209,7 @@ def settings_routes(
         Route("/api/settings", save, methods=["POST"]),
         Route("/api/settings/models", models),
         Route("/api/settings/restart", restart, methods=["POST"]),
+        Route("/prompts", prompts_page),
+        Route("/api/prompts", read_prompts),
+        Route("/api/prompts", save_prompts, methods=["POST"]),
     ]

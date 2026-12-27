@@ -11,15 +11,10 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from pydantic import BaseModel, ConfigDict, Field
 
-from oris.prompts import load_system_prompt, with_current_date
+from oris.prompts import system_prompt, with_current_date
 from oris.search import NonEmptyText
 from oris.threat_reports import ThreatReportStore
 from oris.threatsyft import THREAT_INTEL_TOOL_NAMES
-
-THREAT_INTEL_SYSTEM_PROMPT = load_system_prompt("threat_intel_system.txt")
-THREAT_INTEL_PLANNING_SYSTEM_PROMPT = load_system_prompt(
-    "threat_intel_planning_system.txt"
-)
 
 ThreatIntelCapability = Literal["enrich", "reference", "both"]
 
@@ -422,7 +417,7 @@ def create_threat_intel_graph(
             return {"reference_query": state["request"]}
         plan = await planning_model.ainvoke(
             [
-                ("system", THREAT_INTEL_PLANNING_SYSTEM_PROMPT),
+                ("system", system_prompt("threat_intel_planning")),
                 ("human", f"Request:\n{state['request']}"),
             ],
             max_completion_tokens=256,
@@ -545,7 +540,7 @@ def create_threat_intel_graph(
     async def synthesize_answer(state: ThreatIntelState) -> dict[str, object]:
         response = await structured_model.ainvoke(
             [
-                ("system", with_current_date(THREAT_INTEL_SYSTEM_PROMPT)),
+                ("system", with_current_date(system_prompt("threat_intel"))),
                 (
                     "human",
                     f"Request:\n{state['request']}\n\n"

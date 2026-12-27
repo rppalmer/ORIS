@@ -8,6 +8,34 @@ reference to "next" work is historical and is not the active to-do list.
 See [implementation-plan.md](implementation-plan.md) for current work and open
 questions.
 
+## 2026-12-26 — System prompts are edited on the web site
+
+This finishes "Configure ORIS from the web site". A new Prompts page shows all
+13 system prompts and changes them. The shipped text files stay the defaults.
+An edit is stored in the `prompts` section of `settings.json`, so a `git pull`
+never overwrites it. Only prompts that differ from the shipped text are kept:
+saving the shipped text removes the entry, which is all **Reset to default**
+needs. See ADR 005.
+
+Ryan chose all 13 over only the prompts that shape prose. Five of them make a
+decision the code acts on: routing, search planning, source selection, and the
+Local Knowledge and Threat Intel planners. The page warns beside those five,
+because a wording change there misroutes work and the failure shows up
+somewhere else. The design first counted seven. That was wrong: the podcast
+merge and the conversation title write prose, not a decision.
+
+Each prompt used to be read once into a module constant. It is now looked up
+by name each time it is used: the edit if there is one, otherwise the shipped
+file. The edits are installed at startup, where every service already loads
+its settings. Tests never install them, so they always run against the shipped
+prompts. Two alternatives were rejected. Passing prompts through every graph
+factory meant changing ten modules for the same result. Having the loader read
+`settings.json` itself would let a developer's own edits change test results.
+
+An edited prompt no longer follows improvements to its shipped version. The
+"edited" marker makes that visible. Detecting that the shipped version has
+changed since the edit was left out until it is actually needed.
+
 ## 2026-12-26 — Scheduled jobs are edited on the Settings page
 
 The jobs moved from `~/.oris/schedules.toml` into the `schedule` section of

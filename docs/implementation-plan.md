@@ -580,16 +580,6 @@ That is why the run had nothing to work with.
   read-only plus a manual trigger, which is what the missed-run diagnosis
   actually needed. Do this after the podcast items above: scheduling a job that
   has never successfully run would be scheduling a guess.
-- [ ] **Configure ORIS from the web site.** Added 2026-12-22. Ryan wants
-  everything ORIS configures itself to be changeable from the site. Settings
-  owned by the MCP servers and oMLX stay with them. The login came first
-  (ADR 003), then the Settings page, one settings file and the schedule editor
-  (ADR 004), all on 2026-12-26. One piece remains, with its own design and
-  approval:
-
-  - **A system prompt editor.** Not yet designed. Open questions include
-     where edited prompts live, so a `git pull` does not overwrite them, and
-     how to get back to the shipped prompt.
 - [ ] **Read a summary aloud.** Ryan wants to listen to podcast catch-ups and
   reports rather than read them. Open before anything is built: whether this is
   one audio file per run or one per episode; whether it is generated every time
@@ -1026,8 +1016,8 @@ unattended on the mini since September, and the failure it showed was fixed on
 The Mac mini service work is finished: oMLX updates through its own updater,
 and the service account restarts services without a password.
 
-The web site has a login (ADR 003) and a Settings page that also edits the
-scheduled jobs (ADR 004). Next under "Configure ORIS from the web site" is the
-system prompt editor, which needs its own design first.
+The web site has a login (ADR 003), and everything ORIS configures itself is
+now changed on it: settings and scheduled jobs (ADR 004) and system prompts
+(ADR 005).
 
 Dynamic MCP exploration remains unapproved.

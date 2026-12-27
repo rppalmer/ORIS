@@ -16,6 +16,7 @@
     ["Runs", "/runs"],
     ["Troubleshooting", "/troubleshooting"],
     ["Settings", "/settings"],
+    ["Prompts", "/prompts"],
   ];
   const path = location.pathname;
   const inChat = path.startsWith("/chat/");

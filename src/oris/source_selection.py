@@ -5,10 +5,8 @@ from typing import Annotated
 from langchain_core.language_models import BaseChatModel
 from pydantic import BaseModel, ConfigDict, Field
 
-from oris.prompts import load_system_prompt
+from oris.prompts import system_prompt
 from oris.search import WebSearchResult
-
-SOURCE_SELECTION_SYSTEM_PROMPT = load_system_prompt("source_selection_system.txt")
 
 CandidateNumber = Annotated[int, Field(ge=1)]
 
@@ -66,7 +64,7 @@ def select_sources(
     )
     selection = structured_model.invoke(
         [
-            ("system", SOURCE_SELECTION_SYSTEM_PROMPT),
+            ("system", system_prompt("source_selection")),
             (
                 "human",
                 f"Research question: {question}\n\n"

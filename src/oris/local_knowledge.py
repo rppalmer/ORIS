@@ -17,13 +17,9 @@ from oris.knowledge import (
     NonEmptyString,
     knowledge_search_terms,
 )
-from oris.prompts import load_system_prompt, with_current_date
+from oris.prompts import system_prompt, with_current_date
 
 NO_KNOWLEDGE_MESSAGE = "I couldn't find relevant information in the local archive."
-LOCAL_KNOWLEDGE_SYSTEM_PROMPT = load_system_prompt("local_knowledge_system.txt")
-LOCAL_KNOWLEDGE_PLANNING_SYSTEM_PROMPT = load_system_prompt(
-    "local_knowledge_planning_system.txt"
-)
 
 
 class LocalKnowledgePlan(BaseModel):
@@ -157,7 +153,7 @@ def create_local_knowledge_graph(
         knowledge_search_terms(state["query"])
         plan = planning_model.invoke(
             [
-                ("system", LOCAL_KNOWLEDGE_PLANNING_SYSTEM_PROMPT),
+                ("system", system_prompt("local_knowledge_planning")),
                 ("human", f"Archive question:\n{state['query']}"),
             ],
             max_completion_tokens=256,
@@ -193,7 +189,7 @@ def create_local_knowledge_graph(
             [
                 (
                     "system",
-                    with_current_date(LOCAL_KNOWLEDGE_SYSTEM_PROMPT),
+                    with_current_date(system_prompt("local_knowledge")),
                 ),
                 (
                     "human",

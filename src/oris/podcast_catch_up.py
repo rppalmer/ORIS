@@ -25,13 +25,10 @@ from oris.podcast_output import (
     episode_sections,
     show_lines,
 )
-from oris.prompts import load_system_prompt
+from oris.prompts import system_prompt
 from oris.read_state import ProcessedItem, ProcessedItemStore
 from oris.search import NonEmptyText
 from oris.threat_reports import ThreatReportStore
-
-EPISODE_SUMMARY_SYSTEM_PROMPT = load_system_prompt("podcast_episode_summary_system.txt")
-EPISODE_MERGE_SYSTEM_PROMPT = load_system_prompt("podcast_episode_merge_system.txt")
 
 DEFAULT_MAX_EPISODES = 5
 MAX_EPISODES = 10
@@ -477,7 +474,7 @@ def create_podcast_catch_up_preparation_graph(
         """
         response = await summary_model.ainvoke(
             [
-                ("system", EPISODE_SUMMARY_SYSTEM_PROMPT),
+                ("system", system_prompt("podcast_episode_summary")),
                 (
                     "human",
                     json.dumps(
@@ -521,7 +518,7 @@ def create_podcast_catch_up_preparation_graph(
         allowance = sum(len(summary.split()) for summary in part_summaries)
         response = await merge_model.ainvoke(
             [
-                ("system", EPISODE_MERGE_SYSTEM_PROMPT),
+                ("system", system_prompt("podcast_episode_merge")),
                 (
                     "human",
                     json.dumps(

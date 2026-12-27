@@ -116,6 +116,7 @@ deletes `schedules.toml` once the jobs are in `settings.json`, and refuses if
 | `read_state_database_path` | Which podcast episodes have been handled (default `~/.oris/data/read_state.sqlite`) |
 | `threat_report_directory` | Stored Threat Intel evidence (default `~/.oris/artifacts/threat`) |
 | `schedule` | The time zone and the scheduled jobs; see [Scheduled jobs](#scheduled-jobs) (default: no jobs) |
+| `prompts` | System prompts edited on the Prompts page, by name; only those that differ from the shipped ones (default: none) |
 
 A server that is turned off is never started, and the features that need it
 say so. Every storage path already defaults to somewhere under `~/.oris`; the
@@ -462,8 +463,9 @@ report. Reports are written to `artifacts/evaluations/` for human review; there
 is no automatic scoring, and the way to judge a prompt change is to put two
 reports on the same case file side by side.
 
-Task-specific system prompts are version-controlled in `src/oris/prompts/` and
-are loaded when the application starts.
+Task-specific system prompts are version-controlled in `src/oris/prompts/`.
+Those files are the defaults. An edit made on the web site's Prompts page is
+kept in `settings.json` instead, and is used from the next restart.
 
 ## Web site
 
@@ -669,6 +671,16 @@ paths are shown but can only be changed in the file, because a wrong one can
 stop the site that would fix it. Saved changes take effect after **Restart
 now**, which restarts the scheduler and then the site; a restart stops any
 scheduled job that is running, so pick the moment.
+
+**Prompts** shows the 13 system prompts ORIS gives the model, and changes them.
+The shipped prompts are the defaults. An edited one is stored in the `prompts`
+section of `settings.json` and marked "edited", and it no longer follows
+changes to the shipped prompt. **Reset to default** puts the shipped text back,
+and saving then removes the edit. Five prompts make a decision ORIS acts on:
+routing, search planning, source selection, and the two planners. A wording
+change there can send work to the wrong place, and the page says so beside
+them. An empty prompt is refused. Like Settings, a saved prompt is used after
+**Restart now**.
 
 **Troubleshooting** is for checking that ORIS is working and seeing what it did.
 

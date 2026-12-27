@@ -11,7 +11,7 @@ from langgraph.graph.state import CompiledStateGraph
 from pydantic import BaseModel, ConfigDict, Field
 
 from oris.net_syphon import MAX_RESEARCH_PAGES, MAX_SEARCH_CANDIDATES
-from oris.prompts import load_system_prompt, with_current_date
+from oris.prompts import system_prompt, with_current_date
 from oris.search import (
     DomainName,
     NonEmptyText,
@@ -24,8 +24,6 @@ from oris.search import (
 )
 from oris.search_planning import create_search_plan
 from oris.source_selection import select_sources
-
-WEB_RESEARCH_SYSTEM_PROMPT = load_system_prompt("web_research_system.txt")
 
 
 class CitedAnswer(BaseModel):
@@ -178,7 +176,7 @@ def create_web_research_graph(
             [
                 (
                     "system",
-                    with_current_date(WEB_RESEARCH_SYSTEM_PROMPT),
+                    with_current_date(system_prompt("web_research")),
                 ),
                 (
                     "human",

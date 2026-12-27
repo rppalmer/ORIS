@@ -21,12 +21,8 @@ from langgraph.graph.state import CompiledStateGraph
 from pydantic import BaseModel, ConfigDict, Field
 
 from oris.config import DEFAULT_MAX_HISTORY_TOKENS
-from oris.prompts import load_system_prompt, with_current_date
+from oris.prompts import system_prompt, with_current_date
 from oris.search import WebSearchRequest
-
-ROUTING_SYSTEM_PROMPT = load_system_prompt("routing_system.txt")
-DIRECT_CHAT_SYSTEM_PROMPT = load_system_prompt("direct_chat_system.txt")
-CONVERSATION_TITLE_SYSTEM_PROMPT = load_system_prompt("conversation_title_system.txt")
 
 # How much of the first answer the naming call reads. The opening says what a
 # conversation is about, and a long report would otherwise make the local model
@@ -383,7 +379,7 @@ def create_oris_graph(
 
         decision = routing_model.invoke(
             [
-                SystemMessage(content=ROUTING_SYSTEM_PROMPT),
+                SystemMessage(content=system_prompt("routing")),
                 *history_for_model(state["messages"], max_history_tokens),
             ],
             max_completion_tokens=256,
@@ -399,7 +395,7 @@ def create_oris_graph(
                 model.invoke(
                     [
                         SystemMessage(
-                            content=with_current_date(DIRECT_CHAT_SYSTEM_PROMPT)
+                            content=with_current_date(system_prompt("direct_chat"))
                         ),
                         *history_for_model(state["messages"], max_history_tokens),
                     ]
@@ -567,7 +563,7 @@ def create_oris_graph(
         answer = str(messages[-1].text)[:TITLE_ANSWER_CHARACTERS]
         reply = model.invoke(
             [
-                SystemMessage(content=CONVERSATION_TITLE_SYSTEM_PROMPT),
+                SystemMessage(content=system_prompt("conversation_title")),
                 HumanMessage(content=f"Request:\n{request.text}\n\nAnswer:\n{answer}"),
             ]
         )

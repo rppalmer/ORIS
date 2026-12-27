@@ -11,10 +11,9 @@ from langgraph.graph.state import CompiledStateGraph
 from pydantic import BaseModel, ConfigDict, Field
 
 from oris.net_razor import COMMUNITY_RESEARCH_TOOL_NAMES, call_net_razor_tool
-from oris.prompts import load_system_prompt, with_current_date
+from oris.prompts import system_prompt, with_current_date
 from oris.search import NonEmptyText
 
-COMMUNITY_RESEARCH_SYSTEM_PROMPT = load_system_prompt("community_research_system.txt")
 ITEM_TOKEN_BUDGET = 512
 """Completion tokens for one item's description.
 
@@ -267,7 +266,7 @@ def create_community_research_graph(
         async def describe(source: str, item: object) -> tuple[str, ItemFindings]:
             findings = await structured_model.ainvoke(
                 [
-                    ("system", with_current_date(COMMUNITY_RESEARCH_SYSTEM_PROMPT)),
+                    ("system", with_current_date(system_prompt("community_research"))),
                     (
                         "human",
                         f"Research topic:\n{state['topic']}\n\n"

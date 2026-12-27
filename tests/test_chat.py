@@ -12,7 +12,6 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from oris.chat import (
-    CONVERSATION_TITLE_SYSTEM_PROMPT,
     LazyMCPSpecialist,
     RoutingDecision,
     create_oris_graph,
@@ -20,6 +19,7 @@ from oris.chat import (
     split_community_sources,
 )
 from oris.knowledge import KnowledgeDocument
+from oris.prompts import system_prompt
 from oris.search import WebSearchRequest, WebSearchResult
 from oris.web_research import CitedAnswer
 
@@ -29,7 +29,7 @@ def _answer_calls(model: Mock) -> list[Any]:
     return [
         call
         for call in model.invoke.call_args_list
-        if call.args[0][0].content != CONVERSATION_TITLE_SYSTEM_PROMPT
+        if call.args[0][0].content != system_prompt("conversation_title")
     ]
 
 

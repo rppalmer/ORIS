@@ -13,8 +13,10 @@ from pydantic import (
     HttpUrl,
     SecretStr,
     StringConstraints,
+    field_validator,
 )
 
+from oris.prompts import PROMPTS, shipped_prompt
 from oris.schedules import ScheduleConfig
 
 NonEmptyString = Annotated[
@@ -118,6 +120,23 @@ class Settings(BaseModel):
     threat_report_directory: ConfiguredPath = ORIS_HOME / "artifacts" / "threat"
     # The scheduled jobs. A new installation has none until some are added.
     schedule: ScheduleConfig = ScheduleConfig()
+    # Only the system prompts that differ from the shipped ones (ADR 005).
+    prompts: dict[str, NonEmptyString] = {}
+
+    @field_validator("prompts")
+    @classmethod
+    def keep_only_edited_prompts(cls, prompts: dict[str, str]) -> dict[str, str]:
+        """Refuse a name ORIS does not use, and drop text equal to the shipped prompt.
+
+        Dropping it is what makes Reset work: the page puts the shipped text
+        back, and the next save forgets the edit.
+        """
+        unknown = sorted(set(prompts) - set(PROMPTS))
+        if unknown:
+            raise ValueError(f"Not a prompt ORIS uses: {', '.join(unknown)}")
+        return {
+            name: text for name, text in prompts.items() if text != shipped_prompt(name)
+        }
 
     @property
     def net_syphon_executable(self) -> Path | None:

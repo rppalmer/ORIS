@@ -16,7 +16,7 @@ site has had a login since ADR 003, which is what makes editing the model
 server address and the API key from a page acceptable.
 
 This ADR covers the settings file, the settings page and, since 2026-12-26,
-the schedule editor. The system prompt editor comes later, with its own design.
+the schedule editor. The system prompt editor is ADR 005.
 
 ## Decision
 

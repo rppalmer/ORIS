@@ -5,7 +5,7 @@ from datetime import date
 from langchain_core.language_models import BaseChatModel
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from oris.prompts import current_date_line, load_system_prompt
+from oris.prompts import current_date_line, system_prompt
 from oris.search import (
     DomainName,
     NonEmptyText,
@@ -13,8 +13,6 @@ from oris.search import (
     SearchTimeRange,
     WebSearchRequest,
 )
-
-SEARCH_PLANNING_SYSTEM_PROMPT = load_system_prompt("search_planning_system.txt")
 
 
 class SearchPlan(BaseModel):
@@ -89,7 +87,7 @@ def create_search_plan(
         [
             (
                 "system",
-                SEARCH_PLANNING_SYSTEM_PROMPT,
+                system_prompt("search_planning"),
             ),
             (
                 "human",

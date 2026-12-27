@@ -25,6 +25,7 @@ from oris.chat import RoutingDecision, create_oris_graph
 from oris.config import Settings, load_settings, save_settings
 from oris.knowledge import KnowledgeRepository
 from oris.launch_agent import SERVICES, LaunchAgentPaths
+from oris.prompts import system_prompt
 from oris.scheduled_run_history import ScheduledRunHistory
 from oris.scheduled_runs import ScheduledRunRecordBase
 from oris.schedules import ScheduleConfig
@@ -1299,6 +1300,42 @@ def test_a_bad_job_is_named_by_its_place_and_nothing_is_saved(tmp_path: Path) ->
     [problem] = answer.json()["errors"]
     assert problem["setting"] == "schedule"
     assert problem["problem"].startswith("jobs → 1 → web_research → cron:")
+    assert load_settings(tmp_path / "settings.json") == SITE_SETTINGS
+
+
+def test_only_edited_prompts_are_stored(tmp_path: Path) -> None:
+    """Text equal to the shipped prompt is forgotten, which is how Reset works."""
+    routing = system_prompt("routing") + "\nPrefer Research for news."
+
+    async def visit(client: httpx.AsyncClient) -> tuple[Any, Any]:
+        saved = await client.post(
+            "/api/prompts",
+            json={
+                "prompts": {
+                    "routing": routing,
+                    "direct_chat": system_prompt("direct_chat"),
+                }
+            },
+        )
+        return saved.json(), (await client.get("/api/prompts")).json()
+
+    saved, shown = _visit(tmp_path, _model("unused"), visit)
+
+    assert load_settings(tmp_path / "settings.json").prompts == {"routing": routing}
+    assert saved == {"edited": ["routing"], "restart_needed": True}
+    by_name = {prompt["name"]: prompt for prompt in shown["prompts"]}
+    assert by_name["routing"]["text"] == routing
+    assert by_name["direct_chat"]["text"] == by_name["direct_chat"]["default"]
+
+
+def test_an_empty_or_unknown_prompt_is_refused(tmp_path: Path) -> None:
+    async def visit(client: httpx.AsyncClient) -> list[int]:
+        return [
+            (await client.post("/api/prompts", json={"prompts": body})).status_code
+            for body in ({"routing": "  "}, {"made_up": "Text."})
+        ]
+
+    assert _visit(tmp_path, _model("unused"), visit) == [400, 400]
     assert load_settings(tmp_path / "settings.json") == SITE_SETTINGS
 
 
